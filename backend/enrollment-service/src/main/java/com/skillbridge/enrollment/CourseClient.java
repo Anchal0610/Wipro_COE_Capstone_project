@@ -23,12 +23,41 @@ class CourseClient {
         client = RestClient.builder().baseUrl(url).requestFactory(request).build();
     }
 
-    record CatalogCourse(long id, String title, String instructorName, String status, int capacity) {}
+    record CatalogCourse(long id, String title, String instructorName, String status, int capacity, Long prerequisiteId) {}
     record Module(List<Lesson> lessons) {}
     record Lesson(long id) {}
+    record Assessment(long id) {}
+    record Grade(int score, boolean passed) {}
+
+    Assessment assessment(long id, Jwt jwt) {
+        try {
+            return get("/api/courses/{id}/assessment", id, jwt, Assessment.class);
+        } catch (ResponseStatusException failure) {
+            if (failure.getStatusCode().equals(HttpStatus.NOT_FOUND)) return null;
+            throw failure;
+        }
+    }
+
+    Grade grade(long course, long assessment, List<Integer> choices, Jwt jwt) {
+        try {
+            var grade = client.post().uri("/internal/courses/{id}/assessments/{assessment}/grade", course, assessment)
+                .headers(headers -> headers.setBearerAuth(jwt.getTokenValue())).body(java.util.Map.of("choices", choices))
+                .retrieve().body(Grade.class);
+            if (grade != null) return grade;
+        } catch (HttpClientErrorException.BadRequest invalid) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Check submitted answers");
+        } catch (RestClientException unavailable) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Course Service could not score the assessment");
+        }
+        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Grade unavailable");
+    }
 
     CatalogCourse course(long id, Jwt jwt) {
         return get("/api/courses/{id}", id, jwt, CatalogCourse.class);
+    }
+
+    CatalogCourse learningCourse(long id, Jwt jwt) {
+        return get("/internal/courses/{id}/learning", id, jwt, CatalogCourse.class);
     }
 
     Set<Long> lessonIds(long courseId, Jwt jwt) {

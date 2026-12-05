@@ -13,10 +13,15 @@ class Account {
     String passwordHash;
     String role;
     boolean active;
+    String department;
+    String designation;
+    String bio;
+    String profileImageKey;
 
     Profile profile() {
-        return new Profile(id, email, firstName, lastName, role, active);
+        return new Profile(id, email, firstName, lastName, role, active, department, designation, bio, profileImageKey);
     }
 
-    record Profile(Long id, String email, String firstName, String lastName, String role, boolean active) {}
+    record Profile(Long id, String email, String firstName, String lastName, String role, boolean active,
+                   String department, String designation, String bio, String profileImageKey) {}
 }

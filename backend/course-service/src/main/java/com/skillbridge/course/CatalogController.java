@@ -26,7 +26,7 @@ class CatalogController {
     }
 
     record CourseInput(@NotBlank @Size(max=200) String title, @NotBlank @Size(max=280) String shortDescription,
-        @NotBlank @Size(max=12000) String description, @Positive Long categoryId,
+        @NotBlank @Size(max=12000) String description, @Positive Long categoryId, @Positive Long prerequisiteId,
         @NotBlank @Size(max=120) String instructorName,
         @NotBlank @Pattern(regexp="BEGINNER|INTERMEDIATE|ADVANCED") String difficulty,
         @Min(1) @Max(30000) int duration, @Min(1) @Max(100000) int capacity) {}
@@ -36,7 +36,9 @@ class CatalogController {
     @GetMapping({"/api/courses", "/api/courses/search"})
     Page<Course.View> catalog(@RequestParam(defaultValue="") @Size(max=120) String q,
         @RequestParam(required=false) Long categoryId, @RequestParam(required=false) String difficulty,
-        @RequestParam(required=false) Integer maxDuration, @RequestParam(defaultValue="0") @Min(0) int page,
+        @RequestParam(required=false) @Positive Integer maxDuration,
+        @RequestParam(required=false) @DecimalMin("0") @DecimalMax("5") Double minRating,
+        @RequestParam(defaultValue="newest") String sort, @RequestParam(defaultValue="0") @Min(0) int page,
         @RequestParam(defaultValue="12") @Min(1) @Max(50) int size,
         @RequestParam(defaultValue="false") boolean manage, @AuthenticationPrincipal Jwt jwt) {
         if (manage) requireAdmin(jwt);
@@ -45,6 +47,7 @@ class CatalogController {
         if (categoryId != null) filters = filters.and((root, query, cb) -> cb.equal(root.get("categoryId"), categoryId));
         if (difficulty != null) filters = filters.and((root, query, cb) -> cb.equal(root.get("difficulty"), difficulty));
         if (maxDuration != null) filters = filters.and((root, query, cb) -> cb.le(root.get("duration"), maxDuration));
+        if (minRating != null) filters = filters.and((root, query, cb) -> cb.ge(root.get("rating"), minRating));
         if (!q.isBlank()) {
             String term = "%" + q.strip().toLowerCase(Locale.ROOT).replace("\\", "\\\\")
                 .replace("%", "\\%").replace("_", "\\_") + "%";
@@ -52,7 +55,14 @@ class CatalogController {
                 cb.like(cb.lower(root.get("title")), term, '\\'),
                 cb.like(cb.lower(root.get("shortDescription")), term, '\\')));
         }
-        return courses.findAll(filters, PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"))).map(Course::view);
+        Sort order = switch (sort) {
+            case "title" -> Sort.by("title");
+            case "shortest" -> Sort.by("duration");
+            case "rating" -> Sort.by(Sort.Direction.DESC, "rating");
+            case "newest" -> Sort.unsorted();
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown sort order");
+        };
+        return courses.findAll(filters, PageRequest.of(page, size, order.and(Sort.by(Sort.Direction.DESC, "id")))).map(Course::view);
     }
 
     @GetMapping("/api/courses/{id}")
@@ -64,6 +74,7 @@ class CatalogController {
 
     @PostMapping("/api/courses")
     @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
     Course.View create(@Valid @RequestBody CourseInput input, @AuthenticationPrincipal Jwt jwt) {
         requireAdmin(jwt);
         var course = new Course();
@@ -150,6 +161,20 @@ class CatalogController {
             .param("id", input.categoryId()).query(Long.class).optional().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Category does not exist");
         }
+        if (input.prerequisiteId() != null) {
+            db.sql("SELECT pg_advisory_xact_lock(173433991)").query((row, index) -> true).single();
+            if (course.id != null && db.sql("""
+                WITH RECURSIVE prerequisites(id, prerequisite_id) AS (
+                   SELECT id,prerequisite_id FROM courses WHERE id=:prerequisite
+                   UNION
+                   SELECT c.id,c.prerequisite_id FROM courses c JOIN prerequisites p ON c.id=p.prerequisite_id
+                ) SELECT EXISTS (SELECT 1 FROM prerequisites WHERE id=:course)
+                """).param("prerequisite", input.prerequisiteId()).param("course", course.id).query(Boolean.class).single()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Course prerequisites cannot form a cycle");
+            }
+            if (!courses.existsById(input.prerequisiteId())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Prerequisite does not exist");
+        }
+        course.prerequisiteId = input.prerequisiteId();
         course.title = input.title().strip();
         course.shortDescription = input.shortDescription().strip();
         course.description = input.description().strip();

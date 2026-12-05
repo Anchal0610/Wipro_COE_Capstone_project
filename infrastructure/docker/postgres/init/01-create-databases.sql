@@ -10,3 +10,7 @@ CREATE ROLE enrollment_app LOGIN PASSWORD 'local_enrollment_password';
 CREATE DATABASE enrollment_db OWNER enrollment_app;
 REVOKE CONNECT ON DATABASE enrollment_db FROM PUBLIC;
 GRANT CONNECT ON DATABASE enrollment_db TO enrollment_app;
+CREATE ROLE notifications_app LOGIN PASSWORD 'local_notifications_password';
+CREATE DATABASE notifications_db OWNER notifications_app;
+REVOKE CONNECT ON DATABASE notifications_db FROM PUBLIC;
+GRANT CONNECT ON DATABASE notifications_db TO notifications_app;

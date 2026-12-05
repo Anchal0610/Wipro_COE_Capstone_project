@@ -12,25 +12,47 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+  notifications-db-init:
+    image: postgres:16
+    environment:
+      PGHOST: postgres
+      PGDATABASE: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:-local_postgres_password}
+    entrypoint: ["sh", "/provision-notifications.sh"]
+    volumes:
+      - ./scripts/provision-notifications.sh:/provision-notifications.sh:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
   redis:
     image: redis:7.4-alpine
-    command: ["redis-server", "--appendonly", "yes"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    command: ["sh", "-ec", 'if [ -n "$$REDIS_PASSWORD" ]; then exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"; fi; exec redis-server --appendonly yes']
     volumes:
       - redisdata:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -Fx PONG']
       interval: 5s
       timeout: 3s
       retries: 12
   realtime:
-    build: ./infrastructure/realtime
+    build: ./backend/socketio-service
     environment:
       REDIS_URL: redis://redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      JWT_JWKS_URL: http://auth-service:8081/api/auth/jwks
+      AUTH_SERVICE_URL: http://auth-service:8081
+      NOTIFICATION_DB_URL: ${NOTIFICATION_DB_URL:-postgresql://notifications_app:local_notifications_password@postgres:5432/notifications_db}
+      NOTIFICATION_INTERNAL_TOKEN: ${NOTIFICATION_INTERNAL_TOKEN:-}
     depends_on:
       redis:
         condition: service_healthy
+      notifications-db-init:
+        condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8084/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 5s
       timeout: 3s
       retries: 12
@@ -42,9 +64,26 @@ services:
       AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-skillbridge-local-secret}
       S3_BUCKET: ${S3_BUCKET:-skillbridge-assets}
     ports:
-      - "127.0.0.1:8333:8333"
+      - "127.0.0.1:9000:8333"
     volumes:
       - objectdata:/data
+  storage-service:
+    build: ./backend/storage-service
+    environment:
+      JWT_JWKS_URL: http://auth-service:8081/api/auth/jwks
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://object-storage:8333}
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:9000}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-skillbridge-local}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-skillbridge-local-secret}
+      S3_BUCKET: ${S3_BUCKET:-skillbridge-assets}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-8388608}
+    depends_on:
+      - object-storage
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8085/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
   api-gateway:
     build:
       context: .
@@ -53,6 +92,10 @@ services:
       - "127.0.0.1:8080:8080"
     environment:
       AUTH_SERVICE_URL: http://auth-service:8081
+      CORS_ALLOWED_ORIGIN: ${CORS_ALLOWED_ORIGIN:-http://localhost:5173}
+      STORAGE_SERVICE_URL: http://storage-service:8085
+      SOCKET_SERVICE_URL: http://realtime:8084
+      SOCKET_WS_URL: ws://realtime:8084
       JWT_JWKS_URL: http://auth-service:8081/api/auth/jwks
       COURSE_SERVICE_URL: http://course-service:8082
       ENROLLMENT_SERVICE_URL: http://enrollment-service:8083
@@ -68,6 +111,7 @@ services:
       context: .
       dockerfile: backend/auth-service/Dockerfile
     environment:
+      STORAGE_SERVICE_URL: http://storage-service:8085
       DEMO_ADMIN_EMAIL: ${DEMO_ADMIN_EMAIL:-}
       DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-}
       AUTH_SECURE_COOKIE: ${AUTH_SECURE_COOKIE:-false}
@@ -97,6 +141,10 @@ services:
     environment:
       JWT_JWKS_URL: http://auth-service:8081/api/auth/jwks
       COURSE_SERVICE_URL: http://course-service:8082
+      NOTIFICATION_SERVICE_URL: http://realtime:8084
+      STORAGE_SERVICE_URL: http://storage-service:8085
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:5173}
+      NOTIFICATION_INTERNAL_TOKEN: ${NOTIFICATION_INTERNAL_TOKEN:-}
       DB_URL: jdbc:postgresql://postgres:5432/enrollment_db
       DB_USER: enrollment_app
       DB_PASSWORD: local_enrollment_password

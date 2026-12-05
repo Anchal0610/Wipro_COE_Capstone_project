@@ -39,6 +39,23 @@ class ContentController {
 
     @GetMapping("/api/courses/{courseId}/modules")
     List<Module> content(@PathVariable long courseId, @AuthenticationPrincipal Jwt jwt) {
+        requireCourseAccess(courseId, jwt);
+        return db.sql("SELECT id,title,position FROM course_modules WHERE course_id=:id ORDER BY position,id")
+            .param("id", courseId).query((row, index) -> {
+                long id = row.getLong("id");
+                return new Module(id, row.getString("title"), row.getInt("position"),
+                    db.sql("SELECT id,title,type,content,position FROM lessons WHERE module_id=:id ORDER BY position,id")
+                        .param("id", id).query(Lesson.class).list());
+            }).list();
+    }
+
+    @GetMapping("/internal/courses/{courseId}/learning")
+    Course.View learningCourse(@PathVariable long courseId, @AuthenticationPrincipal Jwt jwt) {
+        requireCourseAccess(courseId, jwt);
+        return courses.findById(courseId).orElseThrow(CatalogController::missing).view();
+    }
+
+    void requireCourseAccess(long courseId, Jwt jwt) {
         ensureCourse(courseId);
         if (!CatalogController.admin(jwt)) {
             Access access;
@@ -50,13 +67,6 @@ class ContentController {
             }
             if (access == null || !access.enrolled()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
-        return db.sql("SELECT id,title,position FROM course_modules WHERE course_id=:id ORDER BY position,id")
-            .param("id", courseId).query((row, index) -> {
-                long id = row.getLong("id");
-                return new Module(id, row.getString("title"), row.getInt("position"),
-                    db.sql("SELECT id,title,type,content,position FROM lessons WHERE module_id=:id ORDER BY position,id")
-                        .param("id", id).query(Lesson.class).list());
-            }).list();
     }
 
     @PostMapping("/api/courses/{courseId}/modules")

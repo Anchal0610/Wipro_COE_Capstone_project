@@ -30,29 +30,34 @@ class AuthController {
     private static final String COOKIE = "skillbridge_refresh";
     private static final Duration REFRESH_TTL = Duration.ofDays(14);
     private final Accounts accounts;
+    private final AuthAudit audit;
     private final BCryptPasswordEncoder passwords;
     private final JdbcClient db;
     private final JwtEncoder encoder;
     private final RSAKey key;
     private final boolean secureCookie;
+    private final ProfileImages images;
     private final SecureRandom random = new SecureRandom();
     private final String missingAccountHash;
 
-    AuthController(Accounts accounts, BCryptPasswordEncoder passwords, JdbcClient db, JwtEncoder encoder,
-                   RSAKey key, @Value("${AUTH_SECURE_COOKIE:false}") boolean secureCookie) {
+    AuthController(Accounts accounts, AuthAudit audit, BCryptPasswordEncoder passwords, JdbcClient db, JwtEncoder encoder,
+                   RSAKey key, ProfileImages images, @Value("${AUTH_SECURE_COOKIE:false}") boolean secureCookie) {
         this.accounts = accounts;
+        this.audit = audit;
         this.passwords = passwords;
         this.db = db;
         this.encoder = encoder;
         this.key = key;
         this.secureCookie = secureCookie;
+        this.images = images;
         missingAccountHash = passwords.encode(java.util.UUID.randomUUID().toString());
     }
 
     record Registration(@NotBlank @Size(max = 60) String firstName, @NotBlank @Size(max = 60) String lastName,
                         @NotBlank @Email @Size(max = 255) String email, @NotBlank @Size(min = 10, max = 72) String password) {}
     record Credentials(@NotBlank @Email @Size(max = 255) String email, @NotBlank @Size(max = 72) String password) {}
-    record Names(@NotBlank @Size(max = 60) String firstName, @NotBlank @Size(max = 60) String lastName) {}
+    record Names(@NotBlank @Size(max = 60) String firstName, @NotBlank @Size(max = 60) String lastName,
+                 @Size(max = 100) String department, @Size(max = 100) String designation, @Size(max = 1000) String bio) {}
     record PasswordChange(@NotBlank @Size(max = 72) String currentPassword,
                           @NotBlank @Size(min = 10, max = 72) String newPassword) {}
     record Session(String accessToken, Account.Profile user) {}
@@ -83,9 +88,14 @@ class AuthController {
     @PostMapping("/api/auth/login")
     @Transactional
     ResponseEntity<Session> login(@Valid @RequestBody Credentials input) {
+        audit.countAttempt(hash(input.email().strip().toLowerCase(Locale.ROOT)));
         var account = accounts.findByEmailIgnoreCase(input.email()).orElse(null);
         boolean verified = passwords.matches(checkedPassword(input.password()), account == null ? missingAccountHash : account.passwordHash);
-        if (!verified || account == null || !account.active) throw unauthorized();
+        if (!verified || account == null || !account.active) {
+            audit.record(account == null ? null : account.id, "LOGIN_FAILED");
+            throw unauthorized();
+        }
+        audit.record(account.id, "LOGIN_SUCCEEDED");
         return session(account);
     }
 
@@ -118,6 +128,21 @@ class AuthController {
                             @Valid @RequestBody Names names) {
         var account = activeAccount(jwt);
         setNames(account, names.firstName(), names.lastName());
+        account.department = names.department();
+        account.designation = names.designation();
+        account.bio = names.bio();
+        return account.profile();
+    }
+
+    record ProfileImage(@NotBlank @Size(max=80) String key) {}
+
+    @PutMapping("/api/auth/profile/image")
+    @Transactional
+    Account.Profile setProfileImage(@org.springframework.security.core.annotation.AuthenticationPrincipal Jwt jwt,
+                                   @Valid @RequestBody ProfileImage image) {
+        var account = activeAccount(jwt);
+        images.validate(image.key(), jwt);
+        account.profileImageKey = image.key();
         return account.profile();
     }
 

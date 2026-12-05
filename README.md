@@ -1,39 +1,37 @@
-# SkillBridge monorepo starter
+# SkillBridge
 
-## Start everything
-Install Docker Desktop (or Docker Engine + Compose v2). From the repository root:
+SkillBridge is a PostgreSQL-backed enterprise learning capstone. Administrators publish courses and add lessons and assessments. Employees find courses, enroll, complete learning, and download certificates.
+
+## Run locally
+
+Install Docker Desktop or Docker Engine with Compose v2. Copy `.env.example` to `.env`. Set an administrator email and a password of at least 10 characters. Set `NOTIFICATION_INTERNAL_TOKEN` to a long random value to enable notification delivery. Leave these blank to run without a seeded administrator or event delivery.
 
 ```sh
 docker compose up --build
 ```
-Open http://localhost:5173. Gateway is http://localhost:8080. The first build downloads dependencies. To expose the individual service ports, PostgreSQL, and the direct Socket.IO port locally, run `npm ci` once and then `npm run dev` (requires Node 22 and Docker Compose 2.20 or newer), or use `docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build`.
 
-Stop with `docker compose down`. Do not use `down -v` unless you intend to erase local data.
+Open [SkillBridge](http://localhost:5173). Public registration creates an employee. The bootstrap creates the configured administrator only when that email does not already exist. For the colored development terminal and 15 sample courses, install Node 22, then run `npm ci` and `npm run dev`. Docker initializes the service databases and the private object bucket. The notification database provisioner also supports existing Compose volumes.
 
-## Local infrastructure
+| Service | Host port | Default access |
+| --- | ---: | --- |
+| Frontend (Nginx) | 5173 | Loopback |
+| API Gateway | 8080 | Loopback |
+| Auth, Course, Enrollment | 8081–8083 | Compose network, loopback in dev |
+| Socket.IO and Storage | 8084–8085 | Compose network, loopback in dev |
+| PostgreSQL | 5432 | Compose network, loopback in dev |
+| Redis | 6379 | Compose network |
+| SeaweedFS S3 API | 9000 | Loopback |
 
-- PostgreSQL 16 keeps the three service databases in the `pgdata` volume. Redis 7.4 uses append-only persistence in `redisdata` and stays on the Compose network.
-- Socket.IO is available on `/socket.io/` at the frontend origin. Connect with `io()` from `socket.io-client`. Redis provides the Socket.IO adapter. Application events and user authentication can be added when their requirements are defined.
-- SeaweedFS stores images and files in a private S3 bucket in the `objectdata` volume. The default bucket is `skillbridge-assets`. Use `http://localhost:8333` from the host or `http://object-storage:8333` from Compose. Configure your S3 client with path-style addressing and region `us-east-1`. Copy `.env.example` to `.env` to override the local bucket and credentials.
+See [setup](docs/setup-guide.md), [testing](docs/testing-guide.md), [architecture](docs/architecture/system-architecture.md), [API map](docs/api/API.md), [requirement coverage](docs/REQUIREMENTS.md), and [verification and gaps](docs/PROGRESS.md).
 
-Keep S3 credentials in backend services. A future upload endpoint can use the AWS S3 SDK or issue short-lived presigned URLs. When switching providers, configure the new endpoint, bucket, region and credentials, and copy any existing objects. Use the addressing mode required by the replacement provider.
+## Operational commands
 
-After startup, run `bash scripts/smoke-test.sh` to check the API routes, Redis, Socket.IO, and a private S3 upload and download.
+```sh
+npm run docker:ps
+npm run docker:logs
+npm run docker:down
+```
 
-## Development terminal
+Named PostgreSQL, Redis, and object-storage volumes retain data after stopping or removing containers. The development S3 endpoint, bucket and credentials can be replaced with an AWS S3-compatible provider. Configure a public signing endpoint only when external presigned URLs are needed.
 
-`npm run dev` waits for startup and checks the API routes and the private S3 endpoint. It shows the running services and published ports and follows service logs in the same terminal. In an interactive terminal, the startup service list stays below the log output. Press Ctrl+C to stop the development stack. Use `npm run logs` to follow logs from a separate terminal.
-
-Frontend, gateway, Spring services, and Socket.IO log incoming requests with status and timings where available. Request logs omit query strings and bodies. Socket.IO logs transport connections and upgrades. Nginx records a WebSocket request when the connection closes.
-
-## Scope
-This is a runnable-intended infrastructure starter, not a finished capstone. React displays real status endpoints via Nginx/Vite and Spring Cloud Gateway. Three Spring Boot business services have independent PostgreSQL databases and Flyway initial migrations. Login, JWT, roles, CRUD, enrollment business logic, interservice business calls, certificates and actual dashboards remain to be implemented. Placeholder directories use `.gitkeep`. Three MVC status tests and a Compose smoke test are included; they do not substitute for business API tests.
-
-## Local-only credentials
-The SQL initialization script contains disposable development credentials; never deploy this configuration publicly. Change provisioning and secret management before production. Database initialization scripts run only for a fresh volume. No real user records are seeded.
-
-## CI
-GitHub Actions build the frontend and backend, run tests and start the Compose stack for smoke testing. No registry publishing or deployment is configured. Commit a generated frontend package-lock.json and switch npm install to npm ci for reproducibility. Maven and Docker were unavailable in the generation environment; builds and integration are not verified there.
-
-## Native development
-Start PostgreSQL with `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres redis realtime object-storage`. Install Java 21, Maven and Node 22. In separate terminals run `mvn -f backend/<service>/pom.xml spring-boot:run` for each of the four services, then `cd frontend && npm install && npm run dev`. Stop Docker frontend first to avoid port conflicts.
+Use HTTPS and `AUTH_SECURE_COOKIE=true` in deployed environments. Mount a managed PKCS#8 RSA private key as `JWT_PRIVATE_KEY_FILE` in Auth Service for stable JWT signing. Ephemeral keys suit local development and invalidate access tokens on Auth restart. Set managed credentials, a network policy, application URL, storage policies and a backup plan before exposing the project.

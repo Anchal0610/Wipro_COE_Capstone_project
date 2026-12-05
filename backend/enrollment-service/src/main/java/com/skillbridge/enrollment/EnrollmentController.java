@@ -20,10 +20,14 @@ class EnrollmentController {
     private static final String COLUMNS = "id,user_id,course_id,status,progress,enrolled_at,completed_at";
     private final JdbcClient db;
     private final CourseClient courses;
+    private final Certificates certificates;
+    private final Notifications notifications;
 
-    EnrollmentController(JdbcClient db, CourseClient courses) {
+    EnrollmentController(JdbcClient db, CourseClient courses, Certificates certificates, Notifications notifications) {
         this.db = db;
         this.courses = courses;
+        this.certificates = certificates;
+        this.notifications = notifications;
     }
 
     record Enroll(@NotNull @Positive Long courseId) {}
@@ -40,6 +44,11 @@ class EnrollmentController {
         long user = user(jwt);
         var course = courses.course(courseId, jwt);
         if (!"PUBLISHED".equals(course.status())) throw conflict("Course is unavailable");
+        if (course.prerequisiteId() != null && db.sql("""
+            SELECT id FROM enrollments WHERE user_id=:user AND course_id=:course AND status='COMPLETED'
+            """).params(Map.of("user", user, "course", course.prerequisiteId())).query(Long.class).optional().isEmpty()) {
+            throw conflict("Complete the prerequisite course before enrolling");
+        }
         db.sql("SELECT pg_advisory_xact_lock(:course)").param("course", courseId)
             .query((row, index) -> true).single();
         var existing = db.sql("SELECT " + COLUMNS + " FROM enrollments WHERE user_id=:user AND course_id=:course")
@@ -48,12 +57,14 @@ class EnrollmentController {
         long seats = db.sql("SELECT count(*) FROM enrollments WHERE course_id=:course AND status <> 'CANCELLED'")
             .param("course", courseId).query(Long.class).single();
         if (seats >= course.capacity()) throw conflict("Course is full");
-        return db.sql("""
+        var enrollment = db.sql("""
             INSERT INTO enrollments(user_id,course_id) VALUES (:user,:course)
             ON CONFLICT (user_id,course_id) DO UPDATE SET status='ENROLLED',progress=0,enrolled_at=now(),
                 started_at=NULL,completed_at=NULL,updated_at=now()
             RETURNING
             """ + COLUMNS).params(Map.of("user", user, "course", courseId)).query(Enrollment.class).single();
+        notifications.enqueue(user, "enrollment:created", "You enrolled in " + course.title());
+        return enrollment;
     }
 
     @GetMapping("/api/enrollments/access/{course}")
@@ -76,6 +87,20 @@ class EnrollmentController {
             .param("offset", page * 30L).query(Enrollment.class).list();
     }
 
+    record Counts(long enrolled, long inProgress, long completed, long cancelled) {}
+
+    @GetMapping("/api/enrollments/summary")
+    Counts summary(@AuthenticationPrincipal Jwt jwt) {
+        if (!admin(jwt)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        return db.sql("""
+            SELECT count(*) FILTER (WHERE status='ENROLLED') AS enrolled,
+                   count(*) FILTER (WHERE status='IN_PROGRESS') AS in_progress,
+                   count(*) FILTER (WHERE status='COMPLETED') AS completed,
+                   count(*) FILTER (WHERE status='CANCELLED') AS cancelled
+            FROM enrollments
+            """).query(Counts.class).single();
+    }
+
     @GetMapping("/api/enrollments/{id}")
     Enrollment detail(@PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
         return owned(id, jwt, false);
@@ -91,6 +116,8 @@ class EnrollmentController {
     Enrollment cancel(@PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
         var enrollment = owned(id, jwt, true);
         if ("COMPLETED".equals(enrollment.status())) throw conflict("Completed enrollments cannot be cancelled");
+        if ("CANCELLED".equals(enrollment.status())) return enrollment;
+        notifications.enqueue(enrollment.userId(), "enrollment:cancelled", "An enrollment was cancelled.");
         db.sql("DELETE FROM lesson_progress WHERE enrollment_id=:id").param("id", id).update();
         return db.sql("UPDATE enrollments SET status='CANCELLED', progress=0, updated_at=now() WHERE id=:id RETURNING " + COLUMNS)
             .param("id", id).query(Enrollment.class).single();
@@ -104,17 +131,72 @@ class EnrollmentController {
         if ("CANCELLED".equals(enrollment.status())) throw conflict("Enrollment was cancelled");
         var available = courses.lessonIds(enrollment.courseId(), jwt);
         if (!available.contains(lessonId)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Lesson is not part of this course");
-        db.sql("INSERT INTO lesson_progress(enrollment_id,lesson_id) VALUES (:id,:lesson) ON CONFLICT DO NOTHING")
+        if ("COMPLETED".equals(enrollment.status())) return new Progress(enrollment, completed(id));
+        int added = db.sql("INSERT INTO lesson_progress(enrollment_id,lesson_id) VALUES (:id,:lesson) ON CONFLICT DO NOTHING")
             .params(Map.of("id", id, "lesson", lessonId)).update();
+        if (added > 0) notifications.enqueue(enrollment.userId(), "lesson:completed", "Lesson progress saved.");
         var lessons = completed(id);
         int percent = (int) (100 * lessons.stream().filter(available::contains).count() / available.size());
+        var assessment = courses.assessment(enrollment.courseId(), jwt);
+        boolean passed = assessment == null || hasPassed(id, assessment.id());
+        return new Progress(updateProgress(enrollment, percent, passed, jwt), lessons);
+    }
+
+    record Submission(@NotNull @jakarta.validation.constraints.Size(min=1,max=40)
+                      List<@NotNull @Min(0) Integer> choices) {}
+    record Attempt(long id, long assessmentId, int score, boolean passed, OffsetDateTime submittedAt) {}
+
+    @PostMapping("/api/enrollments/{id}/assessments/{assessmentId}/submit")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
+    Attempt submit(@PathVariable long id, @PathVariable long assessmentId,
+                   @Valid @RequestBody Submission input, @AuthenticationPrincipal Jwt jwt) {
+        var enrollment = owned(id, jwt, true);
+        if (enrollment.userId() != user(jwt)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if ("CANCELLED".equals(enrollment.status()) || enrollment.progress() != 100) {
+            throw conflict("Complete the course lessons first");
+        }
+        var assessment = courses.assessment(enrollment.courseId(), jwt);
+        if (assessment == null || assessment.id() != assessmentId) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        var grade = courses.grade(enrollment.courseId(), assessmentId, input.choices(), jwt);
+        var attempt = db.sql("""
+            INSERT INTO assessment_attempts(enrollment_id,assessment_id,score,passed)
+            VALUES (:enrollment,:assessment,:score,:passed)
+            RETURNING id,assessment_id,score,passed,submitted_at
+            """).params(Map.of("enrollment", id, "assessment", assessmentId, "score", grade.score(), "passed", grade.passed()))
+            .query(Attempt.class).single();
+        notifications.enqueue(enrollment.userId(), "assessment:completed", "Assessment scored " + grade.score() + "%.");
+        if (grade.passed()) updateProgress(enrollment, 100, true, jwt);
+        return attempt;
+    }
+
+    @GetMapping("/api/enrollments/{id}/assessment-attempts")
+    List<Attempt> attempts(@PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
+        owned(id, jwt, false);
+        return db.sql("SELECT id,assessment_id,score,passed,submitted_at FROM assessment_attempts WHERE enrollment_id=:id ORDER BY id DESC LIMIT 100")
+            .param("id", id).query(Attempt.class).list();
+    }
+
+    private boolean hasPassed(long id, long assessment) {
+        return db.sql("SELECT EXISTS (SELECT 1 FROM assessment_attempts WHERE enrollment_id=:id AND assessment_id=:assessment AND passed)")
+            .params(Map.of("id",id,"assessment",assessment)).query(Boolean.class).single();
+    }
+
+    private Enrollment updateProgress(Enrollment enrollment, int percent, boolean passed, Jwt jwt) {
+        if ("COMPLETED".equals(enrollment.status())) return enrollment;
+        boolean finished = percent == 100 && passed;
         var updated = db.sql("""
-            UPDATE enrollments SET status=CASE WHEN :percent=100 THEN 'COMPLETED' ELSE 'IN_PROGRESS' END,
+            UPDATE enrollments SET status=CASE WHEN :finished THEN 'COMPLETED' ELSE 'IN_PROGRESS' END,
                 progress=:percent, started_at=coalesce(started_at,now()), updated_at=now(),
-                completed_at=CASE WHEN :percent=100 THEN coalesce(completed_at,now()) ELSE NULL END
+                completed_at=CASE WHEN :finished THEN coalesce(completed_at,now()) ELSE NULL END
             WHERE id=:id RETURNING
-            """ + COLUMNS).params(Map.of("id", id, "percent", percent)).query(Enrollment.class).single();
-        return new Progress(updated, lessons);
+            """ + COLUMNS).params(Map.of("id", enrollment.id(), "percent", percent, "finished",finished))
+            .query(Enrollment.class).single();
+        if (finished) {
+            certificates.issue(updated, courses.learningCourse(updated.courseId(), jwt), jwt);
+            notifications.enqueue(updated.userId(), "certificate:generated", "Your SkillBridge certificate is ready.");
+        }
+        return updated;
     }
 
     private List<Long> completed(long id) {

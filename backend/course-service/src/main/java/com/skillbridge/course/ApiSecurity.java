@@ -33,7 +33,8 @@ class ApiSecurity {
             .authorizeHttpRequests(rules -> rules
                 .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/courses/status").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/courses", "/api/courses/search", "/api/courses/{id}", "/api/categories").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/courses", "/api/courses/search", "/api/courses/{id}", "/api/courses/{id}/reviews", "/api/categories").permitAll()
+                .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").hasRole("ADMIN")
                 .anyRequest().authenticated())
             .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(converter))).build();
     }

@@ -11,10 +11,12 @@ class Course {
     String shortDescription;
     @Column(columnDefinition = "text") String description;
     Long categoryId;
+    Long prerequisiteId;
     String instructorName;
     String difficulty;
     int duration;
     int capacity;
+    @Column(insertable = false, updatable = false) double rating;
     String status;
     long createdBy;
     Instant createdAt;
@@ -22,10 +24,10 @@ class Course {
     Instant publishedAt;
 
     View view() {
-        return new View(id, title, shortDescription, description, categoryId, instructorName, difficulty,
-            duration, capacity, status, publishedAt);
+        return new View(id, title, shortDescription, description, categoryId, prerequisiteId, instructorName, difficulty,
+            duration, capacity, rating, status, publishedAt);
     }
 
-    record View(Long id, String title, String shortDescription, String description, Long categoryId,
-                String instructorName, String difficulty, int duration, int capacity, String status, Instant publishedAt) {}
+    record View(Long id, String title, String shortDescription, String description, Long categoryId, Long prerequisiteId,
+                String instructorName, String difficulty, int duration, int capacity, double rating, String status, Instant publishedAt) {}
 }

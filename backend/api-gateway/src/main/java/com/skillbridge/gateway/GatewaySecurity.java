@@ -24,8 +24,10 @@ class GatewaySecurity {
         return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
             .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
             .authorizeExchange(routes -> routes
+                .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                .pathMatchers("/socket.io/**").permitAll()
                 .pathMatchers(HttpMethod.GET, "/actuator/health", "/api/auth/status", "/api/auth/jwks",
-                    "/api/courses", "/api/courses/{id}", "/api/categories", "/api/enrollments/status").permitAll()
+                    "/api/courses", "/api/courses/{id}", "/api/courses/{id}/reviews", "/api/categories", "/api/enrollments/status", "/api/certificates/verify/*").permitAll()
                 .pathMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout").permitAll()
                 .anyExchange().authenticated())
             .oauth2ResourceServer(oauth -> oauth.jwt(org.springframework.security.config.Customizer.withDefaults()))

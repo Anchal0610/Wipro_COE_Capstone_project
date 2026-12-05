@@ -1,14 +1,33 @@
 name: Docker integration
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   smoke:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          password=$(openssl rand -hex 20)
+          event_token=$(openssl rand -hex 32)
+          echo "::add-mask::$password"
+          echo "::add-mask::$event_token"
+          {
+            echo "DEMO_ADMIN_EMAIL=ci-admin@example.test"
+            echo "DEMO_ADMIN_PASSWORD=$password"
+            echo "NOTIFICATION_INTERNAL_TOKEN=$event_token"
+            echo "VERIFY_NOTIFICATIONS=true"
+          } >> "$GITHUB_ENV"
       - run: docker compose config -q
-      - run: docker compose up -d --build
-      - name: Verify routes
-        run: bash scripts/smoke-test.sh
+      - run: docker compose up --build --wait --wait-timeout 240
+      - run: bash scripts/smoke-test.sh
+      - run: npm run test:integration
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
       - if: failure()
         run: docker compose logs
       - if: always()

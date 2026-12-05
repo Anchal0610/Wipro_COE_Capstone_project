@@ -1,57 +1,94 @@
-import { execFileSync, spawn } from 'node:child_process';
-import { createInterface, cursorTo, moveCursor, clearScreenDown } from 'node:readline';
-import { setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
-import chalk from 'chalk';
+import { execFileSync, spawn } from "node:child_process";
+import {
+  createInterface,
+  cursorTo,
+  moveCursor,
+  clearScreenDown,
+} from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import chalk from "chalk";
 
-const cwd = fileURLToPath(new URL('..', import.meta.url));
-const compose = ['compose', '-f', 'docker-compose.yml', '-f', 'docker-compose.dev.yml'];
+const cwd = fileURLToPath(new URL("..", import.meta.url));
+const compose = [
+  "compose",
+  "-f",
+  "docker-compose.yml",
+  "-f",
+  "docker-compose.dev.yml",
+];
 const cancellation = new AbortController();
 let interrupted = false;
 
 function run(args, options = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn('docker', [...compose, ...args], { cwd, stdio: 'inherit', ...options });
-    child.once('error', reject);
-    child.once('exit', (code, signal) => {
+    const child = spawn("docker", [...compose, ...args], {
+      cwd,
+      stdio: "inherit",
+      ...options,
+    });
+    child.once("error", reject);
+    child.once("exit", (code, signal) => {
       if (code === 0 || (interrupted && signal)) resolve();
-      else reject(new Error(`Docker Compose ${args[0]} exited with ${signal ?? code}`));
+      else
+        reject(
+          new Error(`Docker Compose ${args[0]} exited with ${signal ?? code}`),
+        );
     });
   });
 }
 
 async function waitForHttp() {
-  const endpoints = ['auth', 'courses', 'enrollments'].map(
-    route => [`http://127.0.0.1:5173/api/${route}/status`, 200],
-  );
+  const endpoints = ["auth", "courses", "enrollments"].map((route) => [
+    `http://127.0.0.1:5173/api/${route}/status`,
+    200,
+  ]);
   // The private S3 endpoint rejects anonymous requests once it is accepting traffic.
-  endpoints.push(['http://127.0.0.1:8333/', 403]);
+  endpoints.push(["http://127.0.0.1:9000/", 403]);
   const pending = new Map(endpoints);
   const deadline = Date.now() + 120_000;
   while (pending.size && Date.now() < deadline) {
-    await Promise.all([...pending].map(async ([url, status]) => {
-      try {
-        const signal = AbortSignal.any([cancellation.signal, AbortSignal.timeout(3000)]);
-        const response = await fetch(url, { signal });
-        await response.body?.cancel();
-        if (response.status === status) pending.delete(url);
-      } catch {
-        // Retry while the services initialize.
-      }
-    }));
-    if (pending.size) await delay(1000, undefined, { signal: cancellation.signal });
+    await Promise.all(
+      [...pending].map(async ([url, status]) => {
+        try {
+          const signal = AbortSignal.any([
+            cancellation.signal,
+            AbortSignal.timeout(3000),
+          ]);
+          const response = await fetch(url, { signal });
+          await response.body?.cancel();
+          if (response.status === status) pending.delete(url);
+        } catch {
+          // Retry while the services initialize.
+        }
+      }),
+    );
+    if (pending.size)
+      await delay(1000, undefined, { signal: cancellation.signal });
   }
-  if (pending.size) throw new Error(`Readiness checks timed out: ${[...pending.keys()].join(', ')}`);
+  if (pending.size)
+    throw new Error(
+      `Readiness checks timed out: ${[...pending.keys()].join(", ")}`,
+    );
 }
 
 function runningServices() {
-  const result = execFileSync('docker', [...compose, 'ps', '--status', 'running', '--format', 'json'], {
-    cwd, encoding: 'utf8',
-  }).trim();
-  const services = result.startsWith('[') ? JSON.parse(result) : result.split(/\r?\n/).filter(Boolean).map(JSON.parse);
+  const result = execFileSync(
+    "docker",
+    [...compose, "ps", "--status", "running", "--format", "json"],
+    {
+      cwd,
+      encoding: "utf8",
+    },
+  ).trim();
+  const services = result.startsWith("[")
+    ? JSON.parse(result)
+    : result.split(/\r?\n/).filter(Boolean).map(JSON.parse);
   return services.map(({ Service, Publishers }) => {
-    const ports = (Publishers ?? []).filter(port => port.PublishedPort).map(port => `localhost:${port.PublishedPort}`);
-    return `${Service.padEnd(20)} ${ports.join(', ') || 'Compose network'}`;
+    const ports = (Publishers ?? [])
+      .filter((port) => port.PublishedPort)
+      .map((port) => `localhost:${port.PublishedPort}`);
+    return `${Service.padEnd(20)} ${ports.join(", ") || "Compose network"}`;
   });
 }
 
@@ -60,11 +97,19 @@ function streamLogs(rows) {
   let footerHeight = 0;
 
   function drawFooter() {
-    const lines = ['Running services at startup', ...rows, 'Ctrl+C to stop'];
-    const format = (line, index) => (index === 0 ? chalk.bold.green(line) : chalk.cyan(line));
+    const lines = ["Running services at startup", ...rows, "Ctrl+C to stop"];
+    const format = (line, index) =>
+      index === 0 ? chalk.bold.green(line) : chalk.cyan(line);
     const width = Math.max(1, (output.columns || 80) - 1);
-    output.write(lines.map((line, index) => format(output.isTTY ? line.slice(0, width) : line, index)).join('\n') + '\n');
-    footerHeight = output.isTTY && lines.length < output.rows ? lines.length : 0;
+    output.write(
+      lines
+        .map((line, index) =>
+          format(output.isTTY ? line.slice(0, width) : line, index),
+        )
+        .join("\n") + "\n",
+    );
+    footerHeight =
+      output.isTTY && lines.length < output.rows ? lines.length : 0;
   }
 
   function printLine(line) {
@@ -73,33 +118,42 @@ function streamLogs(rows) {
       cursorTo(output, 0);
       clearScreenDown(output);
     }
-    const divider = line.indexOf('|');
-    const formatted = divider < 0 ? line : chalk.blue(line.slice(0, divider + 1)) + line.slice(divider + 1);
-    output.write(formatted + '\n');
+    const divider = line.indexOf("|");
+    const formatted =
+      divider < 0
+        ? line
+        : chalk.blue(line.slice(0, divider + 1)) + line.slice(divider + 1);
+    output.write(formatted + "\n");
     if (footerHeight) drawFooter();
   }
 
   drawFooter();
   return new Promise((resolve, reject) => {
-    const child = spawn('docker', [...compose, 'logs', '--follow', '--tail', '20', '--no-color'], {
-      cwd, stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    const child = spawn(
+      "docker",
+      [...compose, "logs", "--follow", "--tail", "20", "--no-color"],
+      {
+        cwd,
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
     for (const stream of [child.stdout, child.stderr]) {
-      createInterface({ input: stream }).on('line', printLine);
+      createInterface({ input: stream }).on("line", printLine);
     }
     const stop = () => child.kill();
-    cancellation.signal.addEventListener('abort', stop, { once: true });
+    cancellation.signal.addEventListener("abort", stop, { once: true });
     if (cancellation.signal.aborted) stop();
-    child.once('error', reject);
-    child.once('close', (code, signal) => {
-      cancellation.signal.removeEventListener('abort', stop);
+    child.once("error", reject);
+    child.once("close", (code, signal) => {
+      cancellation.signal.removeEventListener("abort", stop);
       if (interrupted || code === 0) resolve();
-      else reject(new Error(`Docker Compose logs exited with ${signal ?? code}`));
+      else
+        reject(new Error(`Docker Compose logs exited with ${signal ?? code}`));
     });
   });
 }
 
-for (const signal of ['SIGINT', 'SIGTERM']) {
+for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
     interrupted = true;
     cancellation.abort();
@@ -107,21 +161,23 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 }
 
 try {
-  console.log(chalk.bold.cyan('Building and starting SkillBridge…'));
-  await run(['up', '--build', '--wait', '--wait-timeout', '180'], { signal: cancellation.signal });
-  console.log(chalk.cyan('Checking API and storage readiness…'));
+  console.log(chalk.bold.cyan("Building and starting SkillBridge…"));
+  await run(["up", "--build", "--wait", "--wait-timeout", "180"], {
+    signal: cancellation.signal,
+  });
+  console.log(chalk.cyan("Checking API and storage readiness…"));
   await waitForHttp();
   await streamLogs(runningServices());
 } catch (error) {
   if (!interrupted) {
     console.error(chalk.red(error.message));
-    console.error('Run npm run logs to inspect the services.');
+    console.error("Run npm run logs to inspect the services.");
     process.exitCode = 1;
   }
 } finally {
   if (interrupted) {
     try {
-      await run(['stop']);
+      await run(["stop"]);
     } catch (error) {
       console.error(chalk.red(error.message));
       process.exitCode = 1;

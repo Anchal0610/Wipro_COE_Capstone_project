@@ -19,15 +19,16 @@ const accessLog = {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), accessLog],
+  test: { include: ["tests/unit/**/*.test.jsx"] },
   server: {
     port: 5173,
     proxy: {
       '/api': {
         target: process.env.GATEWAY_URL || 'http://localhost:8080',
-        changeOrigin: true,
+        changeOrigin: false,
       },
       '/socket.io': {
-        target: process.env.REALTIME_URL || 'http://localhost:3001',
+        target: process.env.GATEWAY_URL || 'http://localhost:8080',
         ws: true,
       },
     },
