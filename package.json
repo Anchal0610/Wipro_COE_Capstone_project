@@ -2,11 +2,14 @@
   "name": "skillbridge",
   "private": true,
   "scripts": {
-    "dev": "docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build",
+    "dev": "node scripts/dev.mjs",
     "docker:up": "docker compose up --build",
     "docker:down": "docker compose down",
     "logs": "docker compose logs -f",
     "test": "mvn -B verify",
     "build": "docker compose build"
+  },
+  "devDependencies": {
+    "chalk": "5.6.2"
   }
 }

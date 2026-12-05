@@ -18,6 +18,21 @@ const server = createServer((request, response) => {
   response.writeHead(ready ? 200 : 503).end(ready ? 'ready' : 'unavailable');
 });
 const io = new Server(server);
+if (process.env.HTTP_ACCESS_LOG === 'true') {
+  server.prependListener('request', (request, response) => {
+    const path = request.url.split('?', 1)[0];
+    if (path === '/healthz') return;
+    const started = performance.now();
+    response.once('finish', () => {
+      const elapsed = Math.round(performance.now() - started);
+      console.info(`${request.method} ${path} ${response.statusCode} ${elapsed}ms`);
+    });
+  });
+  io.engine.on('connection', socket => {
+    if (socket.transport.name === 'websocket') console.info('Socket.IO WebSocket connected');
+    socket.on('upgrade', transport => console.info(`Socket.IO upgraded to ${transport.name}`));
+  });
+}
 
 await Promise.all([publisher.connect(), subscriber.connect()]);
 io.adapter(createAdapter(publisher, subscriber));
