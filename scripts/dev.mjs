@@ -40,6 +40,16 @@ function run(args, options = {}) {
   });
 }
 
+function ensureDockerRunning() {
+  try {
+    execFileSync("docker", ["info"], { cwd, stdio: "ignore" });
+  } catch {
+    throw new Error(
+      "Docker daemon is not running. Start Docker Desktop (and wait until the engine is Running with Linux containers enabled on Windows), then re-run `npm run dev`.",
+    );
+  }
+}
+
 function ensureEnvFile() {
   const envPath = join(cwd, ".env");
   const examplePath = join(cwd, ".env.example");
@@ -182,6 +192,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 }
 
 try {
+  ensureDockerRunning();
   const env = ensureEnvFile();
   console.log(chalk.bold.cyan("Building and starting SkillBridge…"));
   await run(["up", "--build", "--wait", "--wait-timeout", "300"], {
