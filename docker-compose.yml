@@ -1,0 +1,72 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_postgres_password}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres && psql -U postgres -d enrollment_db -c 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  api-gateway:
+    build:
+      context: .
+      dockerfile: backend/api-gateway/Dockerfile
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      AUTH_SERVICE_URL: http://auth-service:8081
+      COURSE_SERVICE_URL: http://course-service:8082
+      ENROLLMENT_SERVICE_URL: http://enrollment-service:8083
+    depends_on:
+      auth-service:
+        condition: service_started
+      course-service:
+        condition: service_started
+      enrollment-service:
+        condition: service_started
+  auth-service:
+    build:
+      context: .
+      dockerfile: backend/auth-service/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/auth_db
+      DB_USER: auth_app
+      DB_PASSWORD: local_auth_password
+    depends_on:
+      postgres:
+        condition: service_healthy
+  course-service:
+    build:
+      context: .
+      dockerfile: backend/course-service/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/course_db
+      DB_USER: course_app
+      DB_PASSWORD: local_course_password
+    depends_on:
+      postgres:
+        condition: service_healthy
+  enrollment-service:
+    build:
+      context: .
+      dockerfile: backend/enrollment-service/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/enrollment_db
+      DB_USER: enrollment_app
+      DB_PASSWORD: local_enrollment_password
+    depends_on:
+      postgres:
+        condition: service_healthy
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:5173:80"
+    depends_on:
+      - api-gateway
+volumes:
+  pgdata:

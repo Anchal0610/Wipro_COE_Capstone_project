@@ -1,0 +1,9 @@
+name: Configuration checks
+on: [push, pull_request]
+jobs:
+  config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose -f docker-compose.yml -f docker-compose.dev.yml config -q
+      - run: git diff --check HEAD

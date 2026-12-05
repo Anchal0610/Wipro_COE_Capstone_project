@@ -1,0 +1,12 @@
+CREATE ROLE auth_app LOGIN PASSWORD 'local_auth_password';
+CREATE DATABASE auth_db OWNER auth_app;
+REVOKE CONNECT ON DATABASE auth_db FROM PUBLIC;
+GRANT CONNECT ON DATABASE auth_db TO auth_app;
+CREATE ROLE course_app LOGIN PASSWORD 'local_course_password';
+CREATE DATABASE course_db OWNER course_app;
+REVOKE CONNECT ON DATABASE course_db FROM PUBLIC;
+GRANT CONNECT ON DATABASE course_db TO course_app;
+CREATE ROLE enrollment_app LOGIN PASSWORD 'local_enrollment_password';
+CREATE DATABASE enrollment_db OWNER enrollment_app;
+REVOKE CONNECT ON DATABASE enrollment_db FROM PUBLIC;
+GRANT CONNECT ON DATABASE enrollment_db TO enrollment_app;

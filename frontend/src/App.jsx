@@ -1,0 +1,5 @@
+import React,{useEffect,useState} from 'react';
+import {BrowserRouter,Routes,Route,Link} from 'react-router-dom';
+import {getStatus} from './services/api.js';
+function Home(){const [states,setStates]=useState({});useEffect(()=>{let active=true;Promise.all(['auth','courses','enrollments'].map(async name=>{try{return [name,(await getStatus(name)).status]}catch{return [name,'Unavailable']}})).then(rows=>{if(active)setStates(Object.fromEntries(rows))});return ()=>{active=false}},[]);return <main><p className="eyebrow">SKILLBRIDGE / DEVELOPMENT</p><h1>Learning platform starter</h1><p>Gateway connectivity and independent service health.</p><section>{['auth','courses','enrollments'].map(name=><article key={name}><h2>{name}</h2><p>{states[name]||'Checking…'}</p></article>)}</section><p>Business workflows and authentication are not implemented yet.</p></main>}
+export default function App(){return <BrowserRouter><header><Link to="/">SkillBridge</Link></header><Routes><Route path="/" element={<Home/>}/><Route path="*" element={<main>Page not found. <Link to="/">Home</Link></main>}/></Routes></BrowserRouter>}

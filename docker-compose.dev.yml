@@ -1,0 +1,13 @@
+services:
+  auth-service:
+    ports:
+      - "127.0.0.1:8081:8081"
+  course-service:
+    ports:
+      - "127.0.0.1:8082:8082"
+  enrollment-service:
+    ports:
+      - "127.0.0.1:8083:8083"
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
