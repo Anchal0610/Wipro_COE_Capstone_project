@@ -11,11 +11,15 @@ services:
     environment:
       SKILLBRIDGE_HTTP_ACCESS_LOG_ENABLED: "true"
   auth-service:
-    environment: *tomcat-access-log
+    environment:
+      <<: *tomcat-access-log
+      DEMO_EMPLOYEE_PASSWORD: ${DEMO_EMPLOYEE_PASSWORD:-}
     ports:
       - "127.0.0.1:8081:8081"
   course-service:
-    environment: *tomcat-access-log
+    environment:
+      <<: *tomcat-access-log
+      SKILLBRIDGE_DEMO_CATALOG: "true"
     ports:
       - "127.0.0.1:8082:8082"
   enrollment-service:
@@ -29,4 +33,7 @@ services:
     environment:
       HTTP_ACCESS_LOG: "true"
     ports:
-      - "127.0.0.1:3001:3001"
+      - "127.0.0.1:8084:8084"
+  storage-service:
+    ports:
+      - "127.0.0.1:8085:8085"

@@ -1,0 +1,96 @@
+import { expect, test } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+
+test('registers, enters the employee workspace and keeps the session after reload', async ({ page }) => {
+  await page.goto('/register');
+  await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByText('Enter your first name')).toBeVisible();
+  await page.getByLabel('First name').fill('E2E');
+  await page.getByLabel('Last name').fill('Learner');
+  await page.getByLabel('Work email').fill(`browser-${randomUUID()}@example.test`);
+  await page.getByLabel('Password').fill(randomUUID());
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page).toHaveURL(/\/employee$/);
+  await expect(page.getByRole('heading', { name: 'Welcome, E2E' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Welcome, E2E' })).toBeVisible();
+  await page.goto('/admin');
+  await expect(page).toHaveURL(/\/employee$/);
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
+});
+
+test('public catalog supports search and an empty result', async ({ page }) => {
+  await page.goto('/courses');
+  await page.getByLabel('Search courses').fill(randomUUID());
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page.getByText('No courses found. Try another search or filter.')).toBeVisible();
+});
+
+test('admin publishes a course and an employee completes it', async ({ browser, baseURL }) => {
+  const email = process.env.DEMO_ADMIN_EMAIL;
+  const password = process.env.DEMO_ADMIN_PASSWORD;
+  test.skip(!email || !password, 'Set demo administrator credentials to run the business UI workflow');
+  const adminContext = await browser.newContext({ baseURL });
+  const employeeContext = await browser.newContext({ baseURL });
+  const admin = await adminContext.newPage();
+  const employee = await employeeContext.newPage();
+  const title = `Browser course ${randomUUID()}`;
+  try {
+    await admin.goto('/login');
+    await admin.getByLabel('Work email').fill(email);
+    await admin.getByLabel('Password').fill(password);
+    await admin.getByRole('button', { name: 'Sign in' }).click();
+    await admin.getByRole('link', { name: 'New course' }).click();
+    await admin.getByLabel('Title', { exact: true }).fill(title);
+    await admin.getByLabel('Instructor', { exact: true }).fill('Demo instructor');
+    await admin.getByLabel('Short description').fill('A verified browser workflow.');
+    await admin.getByLabel('Course description').fill('Practice with a lesson and a short assessment.');
+    await admin.getByRole('button', { name: 'Save course' }).click();
+    await admin.getByLabel('Module title').fill('Orientation');
+    await admin.getByRole('button', { name: 'Add module' }).click();
+    await admin.getByText('Orientation · 0 lessons').click();
+    await admin.getByLabel('Lesson title').fill('Getting started');
+    await admin.getByLabel('Lesson content').fill('Study the example and take the knowledge check.');
+    await admin.getByRole('button', { name: 'Add lesson' }).click();
+    await expect(admin.getByText('Getting started', { exact: true })).toBeVisible();
+    await admin.getByLabel('Assessment title').fill('Knowledge check');
+    await admin.getByLabel('Prompt').fill('Choose the correct answer.');
+    await admin.getByRole('textbox', { name: 'Choice one', exact: true }).fill('Correct answer');
+    await admin.getByRole('textbox', { name: 'Choice two', exact: true }).fill('Incorrect answer');
+    await admin.getByRole('button', { name: 'Save assessment' }).click();
+    await expect(admin.getByRole('button', { name: 'Save assessment' })).toBeDisabled();
+    await admin.getByRole('button', { name: 'Publish', exact: true }).click();
+    await expect(admin.getByRole('button', { name: 'Archive' })).toBeVisible();
+
+    await employee.goto('/register');
+    await employee.getByLabel('First name').fill('Demo');
+    await employee.getByLabel('Last name').fill('Learner');
+    await employee.getByLabel('Work email').fill(`journey-${randomUUID()}@example.test`);
+    await employee.getByLabel('Password').fill(randomUUID());
+    await employee.getByRole('button', { name: 'Create account' }).click();
+    await expect(employee).toHaveURL(/\/employee$/);
+    await employee.getByRole('link', { name: 'Catalog', exact: true }).click();
+    await employee.getByLabel('Search courses').fill(title);
+    await employee.getByRole('button', { name: 'Search' }).click();
+    await employee.getByRole('link', { name: title, exact: true }).click();
+    await employee.getByRole('button', { name: 'Enroll in course' }).click();
+    if (process.env.VERIFY_NOTIFICATIONS === 'true') {
+      await expect(employee.getByText(`You enrolled in ${title}`)).toBeVisible({ timeout: 12_000 });
+    }
+    await employee.getByText('Getting started', { exact: true }).click();
+    await employee.getByRole('button', { name: 'Mark complete' }).click();
+    await employee.getByRole('radio', { name: 'Correct answer', exact: true }).check();
+    await employee.getByRole('button', { name: 'Submit assessment' }).click();
+    await expect(employee.getByText('Score 100%. Passed.')).toBeVisible();
+    await employee.getByRole('link', { name: 'View certificates' }).click();
+    const download = employee.waitForEvent('download');
+    await employee.getByRole('button', { name: 'Download PDF' }).click();
+    expect((await download).suggestedFilename()).toMatch(/^skillbridge-.*\.pdf$/);
+    await employee.getByRole('link', { name: 'Verify certificate' }).click();
+    await expect(employee.getByText('Verified certificate')).toBeVisible();
+  } finally {
+    await Promise.all([adminContext.close(), employeeContext.close()]);
+  }
+});

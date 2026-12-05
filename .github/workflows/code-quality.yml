@@ -1,9 +1,25 @@
-name: Configuration checks
+name: Configuration and quality checks
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   config:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - run: docker compose -f docker-compose.yml -f docker-compose.dev.yml config -q
       - run: git diff --check HEAD
+      - run: npm ci
+      - run: npm run lint
+      - run: npx prettier --check 'frontend/src/**/*.{js,jsx,css}' 'backend/socketio-service/*.js' 'backend/storage-service/*.js' 'scripts/*.mjs'
+      - run: npm --prefix frontend audit --audit-level=high
+      - run: npm --prefix backend/storage-service audit --audit-level=high
+      - run: npm --prefix backend/socketio-service audit --audit-level=high
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

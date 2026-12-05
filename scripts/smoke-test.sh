@@ -5,11 +5,11 @@ for route in auth courses enrollments; do
 done
 curl --fail --silent http://localhost:5173/ | grep SkillBridge
 
-docker compose exec -T redis redis-cli ping | grep -Fx PONG
+docker compose exec -T redis sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping' | grep -Fx PONG
 curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 2 \
   'http://localhost:5173/socket.io/?EIO=4&transport=polling' | grep '^0{"sid":'
 
-storage_url=http://localhost:8333
+storage_url=http://localhost:9000
 bucket=$(docker compose exec -T object-storage printenv S3_BUCKET)
 access_key=$(docker compose exec -T object-storage printenv AWS_ACCESS_KEY_ID)
 secret_key=$(docker compose exec -T object-storage printenv AWS_SECRET_ACCESS_KEY)

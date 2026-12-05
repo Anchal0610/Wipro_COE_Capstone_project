@@ -1,6 +1,9 @@
 server:
   port: 8081
 spring:
+  mvc:
+    problemdetails:
+      enabled: true
   application:
     name: auth-service
   datasource:
@@ -16,3 +19,6 @@ management:
     web:
       exposure:
         include: health,info
+skillbridge:
+  jwt:
+    private-key-file: ${JWT_PRIVATE_KEY_FILE:}

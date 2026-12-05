@@ -1,6 +1,9 @@
 server:
   port: 8083
 spring:
+  mvc:
+    problemdetails:
+      enabled: true
   application:
     name: enrollment-service
   datasource:
