@@ -28,7 +28,7 @@ services:
       - "127.0.0.1:8083:8083"
   postgres:
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
   realtime:
     environment:
       HTTP_ACCESS_LOG: "true"
