@@ -19,7 +19,7 @@ services:
       PGDATABASE: postgres
       PGUSER: postgres
       PGPASSWORD: ${POSTGRES_PASSWORD:-local_postgres_password}
-    entrypoint: ["sh", "/provision-notifications.sh"]
+    entrypoint: ["sh", "-c", "tr -d '\\r' < /provision-notifications.sh | sh"]
     volumes:
       - ./scripts/provision-notifications.sh:/provision-notifications.sh:ro
     depends_on:
