@@ -1,4 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
+import { copyFileSync, existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   createInterface,
   cursorTo,
@@ -38,15 +40,34 @@ function run(args, options = {}) {
   });
 }
 
-async function waitForHttp() {
+function ensureEnvFile() {
+  const envPath = join(cwd, ".env");
+  const examplePath = join(cwd, ".env.example");
+  if (!existsSync(envPath) && existsSync(examplePath)) {
+    copyFileSync(examplePath, envPath);
+    console.log(chalk.yellow("Created .env from .env.example"));
+  }
+  const env = { ...process.env };
+  if (existsSync(envPath)) {
+    for (const line of readFileSync(envPath, "utf8").split(/\r?\n/)) {
+      const match = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/.exec(line);
+      if (match && !(match[1] in env)) env[match[1]] = match[2];
+    }
+  }
+  return env;
+}
+
+async function waitForHttp(env) {
+  const frontendPort = env.FRONTEND_PORT || "5173";
+  const s3Port = env.S3_PORT || "9000";
   const endpoints = ["auth", "courses", "enrollments"].map((route) => [
-    `http://127.0.0.1:5173/api/${route}/status`,
+    `http://127.0.0.1:${frontendPort}/api/${route}/status`,
     200,
   ]);
   // The private S3 endpoint rejects anonymous requests once it is accepting traffic.
-  endpoints.push(["http://127.0.0.1:9000/", 403]);
+  endpoints.push([`http://127.0.0.1:${s3Port}/`, 403]);
   const pending = new Map(endpoints);
-  const deadline = Date.now() + 120_000;
+  const deadline = Date.now() + 240_000;
   while (pending.size && Date.now() < deadline) {
     await Promise.all(
       [...pending].map(async ([url, status]) => {
@@ -161,12 +182,13 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 }
 
 try {
+  const env = ensureEnvFile();
   console.log(chalk.bold.cyan("Building and starting SkillBridge…"));
-  await run(["up", "--build", "--wait", "--wait-timeout", "180"], {
+  await run(["up", "--build", "--wait", "--wait-timeout", "300"], {
     signal: cancellation.signal,
   });
   console.log(chalk.cyan("Checking API and storage readiness…"));
-  await waitForHttp();
+  await waitForHttp(env);
   await streamLogs(runningServices());
 } catch (error) {
   if (!interrupted) {

@@ -64,7 +64,7 @@ services:
       AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-skillbridge-local-secret}
       S3_BUCKET: ${S3_BUCKET:-skillbridge-assets}
     ports:
-      - "127.0.0.1:9000:8333"
+      - "127.0.0.1:${S3_PORT:-9000}:8333"
     volumes:
       - objectdata:/data
   storage-service:
@@ -89,8 +89,9 @@ services:
       context: .
       dockerfile: backend/api-gateway/Dockerfile
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
     environment:
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=75.0 -Xms128m -Xmx512m}
       AUTH_SERVICE_URL: http://auth-service:8081
       CORS_ALLOWED_ORIGIN: ${CORS_ALLOWED_ORIGIN:-http://localhost:5173}
       STORAGE_SERVICE_URL: http://storage-service:8085
@@ -101,16 +102,23 @@ services:
       ENROLLMENT_SERVICE_URL: http://enrollment-service:8083
     depends_on:
       auth-service:
-        condition: service_started
+        condition: service_healthy
       course-service:
-        condition: service_started
+        condition: service_healthy
       enrollment-service:
-        condition: service_started
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 20s
   auth-service:
     build:
       context: .
       dockerfile: backend/auth-service/Dockerfile
     environment:
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=75.0 -Xms128m -Xmx512m}
       STORAGE_SERVICE_URL: http://storage-service:8085
       DEMO_ADMIN_EMAIL: ${DEMO_ADMIN_EMAIL:-}
       DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-}
@@ -121,11 +129,18 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 20s
   course-service:
     build:
       context: .
       dockerfile: backend/course-service/Dockerfile
     environment:
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=75.0 -Xms128m -Xmx512m}
       JWT_JWKS_URL: http://auth-service:8081/api/auth/jwks
       ENROLLMENT_SERVICE_URL: http://enrollment-service:8083
       DB_URL: jdbc:postgresql://postgres:5432/course_db
@@ -134,11 +149,18 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8082/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 20s
   enrollment-service:
     build:
       context: .
       dockerfile: backend/enrollment-service/Dockerfile
     environment:
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=75.0 -Xms128m -Xmx512m}
       JWT_JWKS_URL: http://auth-service:8081/api/auth/jwks
       COURSE_SERVICE_URL: http://course-service:8082
       NOTIFICATION_SERVICE_URL: http://realtime:8084
@@ -151,13 +173,21 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8083/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 20s
   frontend:
     build: ./frontend
     ports:
-      - "127.0.0.1:5173:80"
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:80"
     depends_on:
-      - api-gateway
-      - realtime
+      api-gateway:
+        condition: service_healthy
+      realtime:
+        condition: service_healthy
 volumes:
   pgdata:
   redisdata:
