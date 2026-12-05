@@ -5,19 +5,25 @@ spring:
     name: api-gateway
   cloud:
     gateway:
+      httpclient:
+        connect-timeout: 2000
+        response-timeout: 8s
+      default-filters:
+        - RemoveRequestHeader=X-User-Id
+        - RemoveRequestHeader=X-User-Role
       routes:
         - id: auth-service
           uri: ${AUTH_SERVICE_URL:http://localhost:8081}
           predicates:
-            - Path=/api/auth/**
+            - Path=/api/auth/**,/api/users,/api/users/**
         - id: course-service
           uri: ${COURSE_SERVICE_URL:http://localhost:8082}
           predicates:
-            - Path=/api/courses/**
+            - Path=/api/courses,/api/courses/**,/api/categories,/api/categories/**,/api/modules/**,/api/lessons/**
         - id: enrollment-service
           uri: ${ENROLLMENT_SERVICE_URL:http://localhost:8083}
           predicates:
-            - Path=/api/enrollments/**
+            - Path=/api/enrollments,/api/enrollments/**,/api/certificates/**
 management:
   endpoints:
     web:

@@ -1,6 +1,9 @@
 server:
   port: 8082
 spring:
+  mvc:
+    problemdetails:
+      enabled: true
   application:
     name: course-service
   datasource:

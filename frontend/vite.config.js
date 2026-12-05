@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 
 const accessLog = {
   name: 'skillbridge-access-log',
@@ -17,7 +18,7 @@ const accessLog = {
 };
 
 export default defineConfig({
-  plugins: [react(), accessLog],
+  plugins: [react(), tailwindcss(), accessLog],
   server: {
     port: 5173,
     proxy: {

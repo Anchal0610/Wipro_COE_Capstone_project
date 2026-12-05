@@ -53,6 +53,7 @@ services:
       - "127.0.0.1:8080:8080"
     environment:
       AUTH_SERVICE_URL: http://auth-service:8081
+      JWT_JWKS_URL: http://auth-service:8081/api/auth/jwks
       COURSE_SERVICE_URL: http://course-service:8082
       ENROLLMENT_SERVICE_URL: http://enrollment-service:8083
     depends_on:
@@ -67,6 +68,9 @@ services:
       context: .
       dockerfile: backend/auth-service/Dockerfile
     environment:
+      DEMO_ADMIN_EMAIL: ${DEMO_ADMIN_EMAIL:-}
+      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-}
+      AUTH_SECURE_COOKIE: ${AUTH_SECURE_COOKIE:-false}
       DB_URL: jdbc:postgresql://postgres:5432/auth_db
       DB_USER: auth_app
       DB_PASSWORD: local_auth_password
@@ -78,6 +82,8 @@ services:
       context: .
       dockerfile: backend/course-service/Dockerfile
     environment:
+      JWT_JWKS_URL: http://auth-service:8081/api/auth/jwks
+      ENROLLMENT_SERVICE_URL: http://enrollment-service:8083
       DB_URL: jdbc:postgresql://postgres:5432/course_db
       DB_USER: course_app
       DB_PASSWORD: local_course_password
@@ -89,6 +95,8 @@ services:
       context: .
       dockerfile: backend/enrollment-service/Dockerfile
     environment:
+      JWT_JWKS_URL: http://auth-service:8081/api/auth/jwks
+      COURSE_SERVICE_URL: http://course-service:8082
       DB_URL: jdbc:postgresql://postgres:5432/enrollment_db
       DB_USER: enrollment_app
       DB_PASSWORD: local_enrollment_password
