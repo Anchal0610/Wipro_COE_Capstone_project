@@ -12,6 +12,39 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  realtime:
+    build: ./infrastructure/realtime
+    environment:
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  object-storage:
+    image: chrislusf/seaweedfs:4.56
+    command: ["mini", "-dir=/data"]
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-skillbridge-local}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-skillbridge-local-secret}
+      S3_BUCKET: ${S3_BUCKET:-skillbridge-assets}
+    ports:
+      - "127.0.0.1:8333:8333"
+    volumes:
+      - objectdata:/data
   api-gateway:
     build:
       context: .
@@ -68,5 +101,8 @@ services:
       - "127.0.0.1:5173:80"
     depends_on:
       - api-gateway
+      - realtime
 volumes:
   pgdata:
+  redisdata:
+  objectdata:
