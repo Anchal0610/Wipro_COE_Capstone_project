@@ -21,7 +21,7 @@ class Notifications {
     private final RestClient client;
     private final String token;
 
-    Notifications(JdbcClient db, @Value("${NOTIFICATION_SERVICE_URL:http://localhost:8084}") String url,
+    Notifications(JdbcClient db, @Value("${NOTIFICATION_SERVICE_URL:http://${SOCKET_SERVICE_HOST:localhost}:8084}") String url,
                   @Value("${NOTIFICATION_INTERNAL_TOKEN:}") String token) {
         this.db = db;
         this.token = token;

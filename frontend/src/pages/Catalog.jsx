@@ -1,5 +1,10 @@
-import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, BookOpen, Clock3, Search } from "lucide-react";
 import { toast } from "sonner";
@@ -10,17 +15,29 @@ import { useSession } from "../context/Session";
 export const load = (path, params) =>
   api.get(path, { params }).then((response) => response.data);
 
+const emptyFilters = {
+  q: "",
+  categoryId: "",
+  difficulty: "",
+  minRating: "",
+  maxDuration: "",
+  sort: "newest",
+  page: 0,
+};
+
 export function Catalog() {
-  const [filters, setFilters] = useState({
-    q: "",
-    categoryId: "",
-    difficulty: "",
-    minRating: "",
-    maxDuration: "",
-    sort: "newest",
-    page: 0,
-  });
-  const [keyword, setKeyword] = useState("");
+  const [params, setParams] = useSearchParams();
+  const filters = Object.fromEntries(
+    Object.entries(emptyFilters).map(([key, fallback]) => [
+      key,
+      params.get(key) ?? fallback,
+    ]),
+  );
+  const pageIndex = Number(filters.page);
+  filters.page =
+    Number.isSafeInteger(pageIndex) && pageIndex >= 0 ? pageIndex : 0;
+  const [keyword, setKeyword] = useState(filters.q);
+  useEffect(() => setKeyword(filters.q), [filters.q]);
   const categories = useQuery({
     queryKey: ["categories"],
     queryFn: () => load("/categories"),
@@ -36,7 +53,14 @@ export function Catalog() {
       ),
   });
   function update(key, value) {
-    setFilters((previous) => ({ ...previous, page: 0, [key]: value }));
+    const next = { ...filters, page: 0, [key]: value };
+    setParams(
+      Object.fromEntries(
+        Object.entries(next).filter(
+          ([name, selected]) => selected !== emptyFilters[name],
+        ),
+      ),
+    );
   }
   return (
     <section>
@@ -118,13 +142,29 @@ export function Catalog() {
             onChange={(event) => update("maxDuration", event.target.value)}
           />
         </label>
-        <button className="button primary">
-          <Search size={17} /> Search
-        </button>
+        <div className="actions">
+          <button className="button primary">
+            <Search size={17} /> Search
+          </button>
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              setKeyword("");
+              setParams({});
+            }}
+          >
+            Reset filters
+          </button>
+        </div>
       </form>
       <QueryState query={courses}>
         {(page) => (
           <>
+            <p className="catalog-result-count" aria-live="polite">
+              {page.totalElements}{" "}
+              {page.totalElements === 1 ? "course" : "courses"}
+            </p>
             {page.content.length ? (
               <div className="card-grid">
                 {page.content.map((course) => (
@@ -255,7 +295,7 @@ export function CourseDetail() {
                   className="button primary"
                   to={`/employee/learning/${enrollment.id}`}
                 >
-                  Open course
+                  Continue learning
                 </Link>
               ) : (
                 <button

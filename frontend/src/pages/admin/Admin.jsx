@@ -46,9 +46,18 @@ export function Admin() {
 
 function ManageCourses() {
   const [page, setPage] = useState(0);
+  const [search, setSearch] = useState("");
+  const [keyword, setKeyword] = useState("");
+  const [status, setStatus] = useState("");
   const courses = useQuery({
-    queryKey: ["manage-courses", page],
-    queryFn: () => load("/courses", { manage: true, page }),
+    queryKey: ["manage-courses", page, search, status],
+    queryFn: () =>
+      load("/courses", {
+        manage: true,
+        page,
+        q: search,
+        status: status || undefined,
+      }),
   });
   return (
     <>
@@ -58,6 +67,39 @@ function ManageCourses() {
           New course
         </Link>
       </div>
+      <form
+        className="filters panel"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setPage(0);
+          setSearch(keyword.trim());
+        }}
+      >
+        <label className="search-field">
+          Search courses
+          <input
+            value={keyword}
+            onChange={(event) => setKeyword(event.target.value)}
+            maxLength={120}
+          />
+        </label>
+        <label>
+          Status
+          <select
+            value={status}
+            onChange={(event) => {
+              setPage(0);
+              setStatus(event.target.value);
+            }}
+          >
+            <option value="">All statuses</option>
+            <option value="DRAFT">Draft</option>
+            <option value="PUBLISHED">Published</option>
+            <option value="ARCHIVED">Archived</option>
+          </select>
+        </label>
+        <button className="button">Search</button>
+      </form>
       <QueryState query={courses}>
         {(result) => (
           <>
@@ -89,7 +131,11 @@ function ManageCourses() {
                 </tbody>
               </table>
               {!result.content.length && (
-                <p>No courses yet. Create one to get started.</p>
+                <p>
+                  {search || status
+                    ? "No courses match your filters."
+                    : "No courses yet. Create one to get started."}
+                </p>
               )}
             </div>
             {result.totalPages > 1 && (
@@ -300,7 +346,7 @@ function CourseEditor({ course }) {
               className="button"
               disabled={mutation.isPending}
               onClick={() => {
-                if (window.confirm("Delete this draft course?"))
+                if (window.confirm(`Delete the draft “${course.title}”?`))
                   mutation.mutate({ action: "delete" });
               }}
             >

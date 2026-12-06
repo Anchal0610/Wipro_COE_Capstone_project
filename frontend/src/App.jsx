@@ -58,7 +58,7 @@ function Header() {
           {user && <NavLink to="/profile">Profile</NavLink>}
           {user && (
             <NavLink to={user.role === "ADMIN" ? "/admin" : "/employee"}>
-              {user.role === "ADMIN" ? "Administration" : "My learning"}
+              {user.role === "ADMIN" ? "Administration" : "My Enrollments"}
             </NavLink>
           )}
         </nav>

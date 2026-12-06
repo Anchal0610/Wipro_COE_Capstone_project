@@ -100,6 +100,28 @@ await request("POST", "/api/courses", {
   body: input,
   status: 403,
 });
+const { data: draft } = await request("POST", "/api/courses", {
+  token: admin,
+  body: { ...input, title: `Draft ${run}` },
+  status: 201,
+});
+const draftPath = `/api/courses/${draft.id}`;
+const editedTitle = `Edited draft ${run}`;
+await request("PUT", draftPath, {
+  token: admin,
+  body: { ...input, title: editedTitle },
+});
+assert.equal(
+  (await request("GET", draftPath, { token: admin })).data.title,
+  editedTitle,
+);
+const draftFilter = `/api/courses?manage=true&status=DRAFT&q=${encodeURIComponent(editedTitle)}`;
+await request("GET", draftFilter, { token: employee, status: 403 });
+const { data: drafts } = await request("GET", draftFilter, { token: admin });
+assert.ok(drafts.content.some(({ id }) => id === draft.id));
+await request("DELETE", draftPath, { token: employee, status: 403 });
+await request("DELETE", draftPath, { token: admin, status: 204 });
+await request("GET", draftPath, { token: admin, status: 404 });
 const { data: course } = await request("POST", "/api/courses", {
   token: admin,
   body: input,
@@ -189,6 +211,10 @@ const winner = results.findIndex((response) => response.status === 201);
 const holder = candidates[winner];
 const other = candidates[(winner + 1) % candidates.length];
 const enrollment = await results[winner].json();
+const { data: myEnrollments } = await request("GET", "/api/enrollments/me", {
+  token: holder,
+});
+assert.ok(myEnrollments.some(({ id }) => id === enrollment.id));
 await request("GET", `/api/enrollments/${enrollment.id}`, {
   token: other,
   status: 404,

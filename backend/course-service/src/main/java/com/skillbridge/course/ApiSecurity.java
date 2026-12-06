@@ -14,7 +14,7 @@ import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration(proxyBeanMethods = false)
 class ApiSecurity {
-    @Bean JwtDecoder jwtDecoder(@Value("${JWT_JWKS_URL:http://localhost:8081/api/auth/jwks}") String url) {
+    @Bean JwtDecoder jwtDecoder(@Value("${JWT_JWKS_URL:http://${AUTH_SERVICE_HOST:localhost}:8081/api/auth/jwks}") String url) {
         var decoder = NimbusJwtDecoder.withJwkSetUri(url).build();
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
             JwtValidators.createDefaultWithIssuer("skillbridge"),

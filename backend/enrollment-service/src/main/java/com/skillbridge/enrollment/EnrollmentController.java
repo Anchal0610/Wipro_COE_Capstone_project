@@ -19,12 +19,15 @@ import org.springframework.web.server.ResponseStatusException;
 class EnrollmentController {
     private static final String COLUMNS = "id,user_id,course_id,status,progress,enrolled_at,completed_at";
     private final JdbcClient db;
+    private final EnrollmentRepository enrollments;
     private final CourseClient courses;
     private final Certificates certificates;
     private final Notifications notifications;
 
-    EnrollmentController(JdbcClient db, CourseClient courses, Certificates certificates, Notifications notifications) {
+    EnrollmentController(JdbcClient db, EnrollmentRepository enrollments, CourseClient courses,
+                         Certificates certificates, Notifications notifications) {
         this.db = db;
+        this.enrollments = enrollments;
         this.courses = courses;
         this.certificates = certificates;
         this.notifications = notifications;
@@ -76,8 +79,8 @@ class EnrollmentController {
 
     @GetMapping("/api/enrollments/me")
     List<Enrollment> mine(@AuthenticationPrincipal Jwt jwt) {
-        return db.sql("SELECT " + COLUMNS + " FROM enrollments WHERE user_id=:user ORDER BY enrolled_at DESC LIMIT 100")
-            .param("user", user(jwt)).query(Enrollment.class).list();
+        return enrollments.findTop100ByUserIdOrderByEnrolledAtDescIdDesc(user(jwt)).stream()
+            .map(EnrollmentRow::toResponse).toList();
     }
 
     @GetMapping("/api/enrollments")
