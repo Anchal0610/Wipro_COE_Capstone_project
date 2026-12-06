@@ -219,6 +219,7 @@ function CourseEditor({ course }) {
     const input = Object.fromEntries(new FormData(event.currentTarget));
     for (const key of ["duration", "capacity", "categoryId", "prerequisiteId"])
       input[key] = input[key] ? Number(input[key]) : null;
+    input.thumbnailUrl = input.thumbnailUrl?.trim() || null;
     mutation.mutate({ input });
   }
   return (
@@ -320,6 +321,15 @@ function CourseEditor({ course }) {
             type="number"
             min="1"
             defaultValue={course?.prerequisiteId || ""}
+          />
+        </label>
+        <label className="wide">
+          Thumbnail URL (optional)
+          <input
+            name="thumbnailUrl"
+            maxLength="500"
+            placeholder="/images/courses/java-development.webp"
+            defaultValue={course?.thumbnailUrl || ""}
           />
         </label>
         <div className="actions wide">

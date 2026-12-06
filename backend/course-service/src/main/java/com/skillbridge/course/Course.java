@@ -18,6 +18,7 @@ class Course {
     int capacity;
     @Column(insertable = false, updatable = false) double rating;
     String status;
+    String thumbnailUrl;
     long createdBy;
     Instant createdAt;
     Instant updatedAt;
@@ -25,9 +26,9 @@ class Course {
 
     View view() {
         return new View(id, title, shortDescription, description, categoryId, prerequisiteId, instructorName, difficulty,
-            duration, capacity, rating, status, publishedAt);
+            duration, capacity, rating, status, publishedAt, thumbnailUrl);
     }
 
     record View(Long id, String title, String shortDescription, String description, Long categoryId, Long prerequisiteId,
-                String instructorName, String difficulty, int duration, int capacity, double rating, String status, Instant publishedAt) {}
+                String instructorName, String difficulty, int duration, int capacity, double rating, String status, Instant publishedAt, String thumbnailUrl) {}
 }

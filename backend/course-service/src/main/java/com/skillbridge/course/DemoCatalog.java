@@ -1,5 +1,6 @@
 package com.skillbridge.course;
 
+import java.util.Map;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -10,6 +11,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnProperty(name = "skillbridge.demo.catalog", havingValue = "true")
 class DemoCatalog implements ApplicationRunner {
+    private static final Map<String, String> CATEGORY_THUMBNAILS = Map.of(
+        "Java Development", "/images/courses/java-development.webp",
+        "Spring Boot", "/images/courses/spring-boot.webp",
+        "React Development", "/images/courses/react-development.webp",
+        "Database Management", "/images/courses/database-management.webp",
+        "DevOps", "/images/courses/devops.webp",
+        "Cybersecurity", "/images/courses/cybersecurity.webp",
+        "Cloud Computing", "/images/courses/cloud-computing.webp",
+        "Professional Skills", "/images/courses/professional-skills.webp"
+    );
+
     private final JdbcClient db;
 
     DemoCatalog(JdbcClient db) {
@@ -38,13 +50,19 @@ class DemoCatalog implements ApplicationRunner {
     }
 
     private void add(String title, String category, String lesson) {
+        String thumbnailUrl = CATEGORY_THUMBNAILS.get(category);
         var course = db.sql("""
             INSERT INTO courses(title, short_description, description, category_id, instructor_name, difficulty,
-                duration, capacity, status, published_at)
-            SELECT :title, :summary, :summary, id, 'SkillBridge Learning Team', 'BEGINNER', 25, 30, 'PUBLISHED', now()
+                duration, capacity, status, thumbnail_url, published_at)
+            SELECT :title, :summary, :summary, id, 'SkillBridge Learning Team', 'BEGINNER', 25, 30, 'PUBLISHED', :thumbnailUrl, now()
             FROM categories WHERE name=:category AND NOT EXISTS (SELECT 1 FROM courses WHERE title=:title)
             RETURNING id
-            """).param("title", title).param("summary", lesson).param("category", category).query(Long.class).optional();
+            """).param("title", title).param("summary", lesson).param("category", category)
+            .param("thumbnailUrl", thumbnailUrl).query(Long.class).optional();
+        if (course.isEmpty() && thumbnailUrl != null) {
+            db.sql("UPDATE courses SET thumbnail_url = :thumbnailUrl WHERE title = :title AND thumbnail_url IS NULL")
+                .param("title", title).param("thumbnailUrl", thumbnailUrl).update();
+        }
         course.ifPresent(id -> {
             long module = db.sql("INSERT INTO course_modules(course_id,title,position) VALUES (:id,'Practice exercise',1) RETURNING id")
                 .param("id", id).query(Long.class).single();
