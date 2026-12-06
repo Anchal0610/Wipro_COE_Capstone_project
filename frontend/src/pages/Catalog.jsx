@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   Link,
+  useLocation,
   useNavigate,
   useParams,
   useSearchParams,
@@ -27,6 +28,7 @@ const emptyFilters = {
 
 export function Catalog() {
   const [params, setParams] = useSearchParams();
+  const { search } = useLocation();
   const filters = Object.fromEntries(
     Object.entries(emptyFilters).map(([key, fallback]) => [
       key,
@@ -168,7 +170,11 @@ export function Catalog() {
             {page.content.length ? (
               <div className="card-grid">
                 {page.content.map((course) => (
-                  <CourseCard key={course.id} course={course} />
+                  <CourseCard
+                    key={course.id}
+                    course={course}
+                    catalogSearch={search}
+                  />
                 ))}
               </div>
             ) : (
@@ -204,7 +210,9 @@ export function Catalog() {
   );
 }
 
-function CourseCard({ course }) {
+function CourseCard({ course, catalogSearch }) {
+  const detailPath = `/courses/${course.id}`;
+  const detailState = { catalogSearch };
   return (
     <article className="course-card panel">
       <div className="course-icon">
@@ -212,7 +220,9 @@ function CourseCard({ course }) {
       </div>
       <span className="tag">{course.difficulty.toLowerCase()}</span>
       <h2>
-        <Link to={`/courses/${course.id}`}>{course.title}</Link>
+        <Link to={detailPath} state={detailState}>
+          {course.title}
+        </Link>
       </h2>
       <p>{course.shortDescription}</p>
       <footer>
@@ -220,7 +230,11 @@ function CourseCard({ course }) {
           <Clock3 size={16} /> {course.duration} min
           {course.rating > 0 ? ` · ${course.rating.toFixed(1)}/5` : ""}
         </span>
-        <Link to={`/courses/${course.id}`} aria-label={`View ${course.title}`}>
+        <Link
+          to={detailPath}
+          state={detailState}
+          aria-label={`View ${course.title}`}
+        >
           <ArrowUpRight size={20} />
         </Link>
       </footer>
@@ -230,6 +244,8 @@ function CourseCard({ course }) {
 
 export function CourseDetail() {
   const { id } = useParams();
+  const { state } = useLocation();
+  const catalogSearch = state?.catalogSearch;
   const { user } = useSession();
   const navigate = useNavigate();
   const cache = useQueryClient();
@@ -266,7 +282,10 @@ export function CourseDetail() {
     <QueryState query={course}>
       {(item) => (
         <section>
-          <Link className="back" to="/courses">
+          <Link
+            className="back"
+            to={{ pathname: "/courses", search: catalogSearch }}
+          >
             ← Course catalog
           </Link>
           <article className="panel course-detail">
@@ -279,7 +298,10 @@ export function CourseDetail() {
             {item.prerequisiteId && (
               <p>
                 Prerequisite:{" "}
-                <Link to={`/courses/${item.prerequisiteId}`}>
+                <Link
+                  to={`/courses/${item.prerequisiteId}`}
+                  state={{ catalogSearch }}
+                >
                   View required course
                 </Link>
               </p>
