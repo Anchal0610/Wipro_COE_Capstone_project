@@ -46,9 +46,12 @@ test('course details return to the filtered catalog page', async ({ page }) => {
   await page.route('**/api/courses/42', (route) => route.fulfill({ json: course }));
 
   await page.goto('/courses');
+  await expect(page.getByRole('link', { name: course.title, exact: true })).toBeVisible();
   await page.getByLabel('Search courses').fill('React');
   await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get('q') === 'React');
   await page.getByLabel('Sort by').selectOption('title');
+  await expect(page).toHaveURL((url) => url.searchParams.get('sort') === 'title');
   await page.getByRole('button', { name: 'Next' }).click();
   await expect(page.getByText('Page 2 of 2')).toBeVisible();
   const catalogUrl = page.url();
