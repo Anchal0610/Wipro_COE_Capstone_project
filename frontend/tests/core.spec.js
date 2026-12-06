@@ -28,6 +28,63 @@ test('public catalog supports search and an empty result', async ({ page }) => {
   await expect(page.getByText('No courses found. Try another search or filter.')).toBeVisible();
 });
 
+test('course details return to the filtered catalog page', async ({ page }) => {
+  const course = {
+    id: 42,
+    title: 'React fundamentals',
+    shortDescription: 'Practice React',
+    description: 'Build a React component.',
+    difficulty: 'BEGINNER',
+    duration: 30,
+    rating: 0,
+    instructorName: 'Demo instructor',
+  };
+  await page.route(/\/api\/courses(?:\?.*)?$/, async (route) => {
+    const number = Number(new URL(route.request().url()).searchParams.get('page'));
+    await route.fulfill({ json: { content: [course], number, totalElements: 13, totalPages: 2, first: number === 0, last: number === 1 } });
+  });
+  await page.route('**/api/courses/42', (route) => route.fulfill({ json: course }));
+
+  await page.goto('/courses');
+  await expect(page.getByRole('link', { name: course.title, exact: true })).toBeVisible();
+  const waitForResults = (expected) => page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/courses' && response.ok() &&
+      Object.entries(expected).every(([key, value]) => url.searchParams.get(key) === value);
+  });
+  await page.getByLabel('Search courses').fill('React');
+  await Promise.all([
+    waitForResults({ q: 'React' }),
+    page.getByRole('button', { name: 'Search', exact: true }).click(),
+  ]);
+  await Promise.all([
+    waitForResults({ q: 'React', sort: 'title' }),
+    page.getByLabel('Sort by').selectOption('title'),
+  ]);
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByText('Page 2 of 2')).toBeVisible();
+  const catalogUrl = page.url();
+  expect(Object.fromEntries(new URL(catalogUrl).searchParams)).toEqual({ q: 'React', sort: 'title', page: '1' });
+
+  await page.getByRole('link', { name: course.title, exact: true }).click();
+  await page.getByRole('link', { name: '← Course catalog' }).click();
+  await expect(page).toHaveURL(catalogUrl);
+  await expect(page.getByLabel('Search courses')).toHaveValue('React');
+  await expect(page.getByLabel('Sort by')).toHaveValue('title');
+  await expect(page.getByText('Page 2 of 2')).toBeVisible();
+
+  await page.getByRole('link', { name: `View ${course.title}` }).click();
+  await expect(page).toHaveURL(/\/courses\/42$/);
+  await page.goBack();
+  await expect(page).toHaveURL(catalogUrl);
+  await page.getByRole('button', { name: 'Reset filters' }).click();
+  await expect(page).toHaveURL(/\/courses$/);
+
+  await page.goto('/courses/42');
+  await page.getByRole('link', { name: '← Course catalog' }).click();
+  await expect(page).toHaveURL(/\/courses$/);
+});
+
 test('admin publishes a course and an employee completes it', async ({ browser, baseURL }) => {
   const email = process.env.DEMO_ADMIN_EMAIL;
   const password = process.env.DEMO_ADMIN_PASSWORD;

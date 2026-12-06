@@ -1,5 +1,11 @@
-import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Clock3, Search } from "lucide-react";
 import { toast } from "sonner";
@@ -11,17 +17,30 @@ import { useSession } from "../context/Session";
 export const load = (path, params) =>
   api.get(path, { params }).then((response) => response.data);
 
+const emptyFilters = {
+  q: "",
+  categoryId: "",
+  difficulty: "",
+  minRating: "",
+  maxDuration: "",
+  sort: "newest",
+  page: 0,
+};
+
 export function Catalog() {
-  const [filters, setFilters] = useState({
-    q: "",
-    categoryId: "",
-    difficulty: "",
-    minRating: "",
-    maxDuration: "",
-    sort: "newest",
-    page: 0,
-  });
-  const [keyword, setKeyword] = useState("");
+  const [params, setParams] = useSearchParams();
+  const { search } = useLocation();
+  const filters = Object.fromEntries(
+    Object.entries(emptyFilters).map(([key, fallback]) => [
+      key,
+      params.get(key) ?? fallback,
+    ]),
+  );
+  const pageIndex = Number(filters.page);
+  filters.page =
+    Number.isSafeInteger(pageIndex) && pageIndex >= 0 ? pageIndex : 0;
+  const [keyword, setKeyword] = useState(filters.q);
+  useEffect(() => setKeyword(filters.q), [filters.q]);
   const categories = useQuery({
     queryKey: ["categories"],
     queryFn: () => load("/categories"),
@@ -37,7 +56,14 @@ export function Catalog() {
       ),
   });
   function update(key, value) {
-    setFilters((previous) => ({ ...previous, page: 0, [key]: value }));
+    const next = { ...filters, page: 0, [key]: value };
+    setParams(
+      Object.fromEntries(
+        Object.entries(next).filter(
+          ([name, selected]) => selected !== emptyFilters[name],
+        ),
+      ),
+    );
   }
   return (
     <section>
@@ -119,17 +145,38 @@ export function Catalog() {
             onChange={(event) => update("maxDuration", event.target.value)}
           />
         </label>
-        <button className="button primary">
-          <Search size={17} /> Search
-        </button>
+        <div className="actions">
+          <button className="button primary">
+            <Search size={17} /> Search
+          </button>
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              setKeyword("");
+              setParams({});
+            }}
+          >
+            Reset filters
+          </button>
+        </div>
       </form>
       <QueryState query={courses}>
         {(page) => (
           <>
+            <p className="catalog-result-count" aria-live="polite">
+              {page.totalElements}{" "}
+              {page.totalElements === 1 ? "course" : "courses"}
+            </p>
             {page.content.length ? (
               <div className="card-grid">
                 {page.content.map((course, index) => (
-                  <CourseCard key={course.id} course={course} index={index} />
+                  <CourseCard
+                    key={course.id}
+                    course={course}
+                    index={index}
+                    catalogSearch={search}
+                  />
                 ))}
               </div>
             ) : (
@@ -165,13 +212,17 @@ export function Catalog() {
   );
 }
 
-function CourseCard({ course, index }) {
+function CourseCard({ course, index, catalogSearch }) {
+  const detailPath = `/courses/${course.id}`;
+  const detailState = { catalogSearch };
   return (
     <article className="course-card panel">
       <CourseThumbnail src={course.thumbnailUrl} eager={index < 4} />
       <span className="tag">{course.difficulty.toLowerCase()}</span>
       <h2>
-        <Link to={`/courses/${course.id}`}>{course.title}</Link>
+        <Link to={detailPath} state={detailState}>
+          {course.title}
+        </Link>
       </h2>
       <p>{course.shortDescription}</p>
       <footer>
@@ -179,7 +230,11 @@ function CourseCard({ course, index }) {
           <Clock3 size={16} /> {course.duration} min
           {course.rating > 0 ? ` · ${course.rating.toFixed(1)}/5` : ""}
         </span>
-        <Link to={`/courses/${course.id}`} aria-label={`View ${course.title}`}>
+        <Link
+          to={detailPath}
+          state={detailState}
+          aria-label={`View ${course.title}`}
+        >
           <ArrowUpRight size={20} />
         </Link>
       </footer>
@@ -189,6 +244,8 @@ function CourseCard({ course, index }) {
 
 export function CourseDetail() {
   const { id } = useParams();
+  const { state } = useLocation();
+  const catalogSearch = state?.catalogSearch;
   const { user } = useSession();
   const navigate = useNavigate();
   const cache = useQueryClient();
@@ -225,7 +282,10 @@ export function CourseDetail() {
     <QueryState query={course}>
       {(item) => (
         <section>
-          <Link className="back" to="/courses">
+          <Link
+            className="back"
+            to={{ pathname: "/courses", search: catalogSearch }}
+          >
             ← Course catalog
           </Link>
           <article className="panel course-detail">
@@ -240,7 +300,10 @@ export function CourseDetail() {
                 {item.prerequisiteId && (
                   <p>
                     Prerequisite:{" "}
-                    <Link to={`/courses/${item.prerequisiteId}`}>
+                    <Link
+                      to={`/courses/${item.prerequisiteId}`}
+                      state={{ catalogSearch }}
+                    >
                       View required course
                     </Link>
                   </p>

@@ -1,0 +1,304 @@
+# Paid deployment. Review the region, compute sizes and estimated charges before applying.
+services:
+- type: web
+  name: skillbridge-frontend
+  runtime: docker
+  region: singapore
+  plan: 0.5c-512mb
+  branch: main
+  dockerfilePath: ./frontend/Dockerfile
+  dockerContext: ./frontend
+  envVars:
+  - key: GATEWAY_HOSTPORT
+    fromService:
+      type: pserv
+      name: skillbridge-gateway
+      property: hostport
+  - key: FRONTEND_HTTP_PORT
+    value: '10000'
+  - key: PORT
+    value: '10000'
+  healthCheckPath: /
+- type: pserv
+  name: skillbridge-gateway
+  runtime: docker
+  region: singapore
+  plan: 0.5c-512mb
+  branch: main
+  dockerfilePath: ./backend/api-gateway/Dockerfile
+  dockerContext: .
+  envVars:
+  - key: PORT
+    value: '8080'
+  - key: AUTH_SERVICE_HOST
+    fromService:
+      type: pserv
+      name: skillbridge-auth
+      property: host
+  - key: COURSE_SERVICE_HOST
+    fromService:
+      type: pserv
+      name: skillbridge-course
+      property: host
+  - key: ENROLLMENT_SERVICE_HOST
+    fromService:
+      type: pserv
+      name: skillbridge-enrollment
+      property: host
+  - key: SOCKET_SERVICE_HOST
+    fromService:
+      type: pserv
+      name: skillbridge-realtime
+      property: host
+  - key: STORAGE_SERVICE_HOST
+    fromService:
+      type: pserv
+      name: skillbridge-storage
+      property: host
+  - key: CORS_ALLOWED_ORIGIN
+    sync: false
+  - key: JAVA_TOOL_OPTIONS
+    value: -XX:MaxRAMPercentage=55 -XX:ActiveProcessorCount=2
+- type: pserv
+  name: skillbridge-auth
+  runtime: docker
+  region: singapore
+  plan: 0.5c-512mb
+  branch: main
+  dockerfilePath: ./backend/auth-service/Dockerfile
+  dockerContext: .
+  envVars:
+  - key: PORT
+    value: '8083'
+  - key: PORT
+    value: '8082'
+  - key: PORT
+    value: '8081'
+  - key: DB_HOST
+    fromDatabase:
+      name: skillbridge-auth-db
+      property: host
+  - key: DB_PORT
+    fromDatabase:
+      name: skillbridge-auth-db
+      property: port
+  - key: DB_NAME
+    fromDatabase:
+      name: skillbridge-auth-db
+      property: database
+  - key: DB_USER
+    fromDatabase:
+      name: skillbridge-auth-db
+      property: user
+  - key: DB_PASSWORD
+    fromDatabase:
+      name: skillbridge-auth-db
+      property: password
+  - key: JAVA_TOOL_OPTIONS
+    value: -XX:MaxRAMPercentage=55 -XX:ActiveProcessorCount=2
+  - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+    value: '5'
+  - key: STORAGE_SERVICE_HOST
+    fromService:
+      type: pserv
+      name: skillbridge-storage
+      property: host
+  - key: AUTH_SECURE_COOKIE
+    value: 'true'
+  - key: JWT_PRIVATE_KEY_PEM
+    sync: false
+  - key: DEMO_ADMIN_EMAIL
+    sync: false
+  - key: DEMO_ADMIN_PASSWORD
+    sync: false
+- type: pserv
+  name: skillbridge-course
+  runtime: docker
+  region: singapore
+  plan: 0.5c-512mb
+  branch: main
+  dockerfilePath: ./backend/course-service/Dockerfile
+  dockerContext: .
+  envVars:
+  - key: DB_HOST
+    fromDatabase:
+      name: skillbridge-course-db
+      property: host
+  - key: DB_PORT
+    fromDatabase:
+      name: skillbridge-course-db
+      property: port
+  - key: DB_NAME
+    fromDatabase:
+      name: skillbridge-course-db
+      property: database
+  - key: DB_USER
+    fromDatabase:
+      name: skillbridge-course-db
+      property: user
+  - key: DB_PASSWORD
+    fromDatabase:
+      name: skillbridge-course-db
+      property: password
+  - key: JAVA_TOOL_OPTIONS
+    value: -XX:MaxRAMPercentage=55 -XX:ActiveProcessorCount=2
+  - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+    value: '5'
+  - key: AUTH_SERVICE_HOST
+    fromService:
+      type: pserv
+      name: skillbridge-auth
+      property: host
+  - key: ENROLLMENT_SERVICE_HOST
+    fromService:
+      type: pserv
+      name: skillbridge-enrollment
+      property: host
+  - key: SKILLBRIDGE_DEMO_CATALOG
+    value: 'true'
+- type: pserv
+  name: skillbridge-enrollment
+  runtime: docker
+  region: singapore
+  plan: 0.5c-512mb
+  branch: main
+  dockerfilePath: ./backend/enrollment-service/Dockerfile
+  dockerContext: .
+  envVars:
+  - key: DB_HOST
+    fromDatabase:
+      name: skillbridge-enrollment-db
+      property: host
+  - key: DB_PORT
+    fromDatabase:
+      name: skillbridge-enrollment-db
+      property: port
+  - key: DB_NAME
+    fromDatabase:
+      name: skillbridge-enrollment-db
+      property: database
+  - key: DB_USER
+    fromDatabase:
+      name: skillbridge-enrollment-db
+      property: user
+  - key: DB_PASSWORD
+    fromDatabase:
+      name: skillbridge-enrollment-db
+      property: password
+  - key: JAVA_TOOL_OPTIONS
+    value: -XX:MaxRAMPercentage=55 -XX:ActiveProcessorCount=2
+  - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+    value: '5'
+  - key: AUTH_SERVICE_HOST
+    fromService:
+      type: pserv
+      name: skillbridge-auth
+      property: host
+  - key: COURSE_SERVICE_HOST
+    fromService:
+      type: pserv
+      name: skillbridge-course
+      property: host
+  - key: SOCKET_SERVICE_HOST
+    fromService:
+      type: pserv
+      name: skillbridge-realtime
+      property: host
+  - key: STORAGE_SERVICE_HOST
+    fromService:
+      type: pserv
+      name: skillbridge-storage
+      property: host
+  - fromGroup: skillbridge-shared
+  - key: PUBLIC_APP_URL
+    fromService:
+      type: pserv
+      name: skillbridge-gateway
+      envVarKey: CORS_ALLOWED_ORIGIN
+- type: pserv
+  name: skillbridge-realtime
+  runtime: docker
+  region: singapore
+  plan: 0.5c-512mb
+  branch: main
+  dockerfilePath: ./backend/socketio-service/Dockerfile
+  dockerContext: ./backend/socketio-service
+  envVars:
+  - key: AUTH_SERVICE_HOST
+    fromService:
+      type: pserv
+      name: skillbridge-auth
+      property: host
+  - key: PORT
+    value: '8084'
+  - key: NOTIFICATION_DB_URL
+    fromDatabase:
+      name: skillbridge-notifications-db
+      property: connectionString
+  - key: REDIS_URL
+    fromService:
+      type: keyvalue
+      name: skillbridge-redis
+      property: connectionString
+  - fromGroup: skillbridge-shared
+- type: pserv
+  name: skillbridge-storage
+  runtime: docker
+  region: singapore
+  plan: 0.5c-512mb
+  branch: main
+  dockerfilePath: ./backend/storage-service/Dockerfile
+  dockerContext: ./backend/storage-service
+  envVars:
+  - key: AUTH_SERVICE_HOST
+    fromService:
+      type: pserv
+      name: skillbridge-auth
+      property: host
+  - key: PORT
+    value: '8085'
+  - key: S3_ENDPOINT
+    sync: false
+  - key: S3_REGION
+    sync: false
+  - key: S3_ACCESS_KEY_ID
+    sync: false
+  - key: S3_SECRET_ACCESS_KEY
+    sync: false
+  - key: S3_BUCKET
+    sync: false
+- type: keyvalue
+  name: skillbridge-redis
+  region: singapore
+  plan: 256mb
+  ipAllowList: []
+databases:
+- name: skillbridge-auth-db
+  region: singapore
+  plan: 0.1c-256mb
+  diskSizeGB: 1
+  databaseName: auth_db
+  ipAllowList: []
+- name: skillbridge-course-db
+  region: singapore
+  plan: 0.1c-256mb
+  diskSizeGB: 1
+  databaseName: course_db
+  ipAllowList: []
+- name: skillbridge-enrollment-db
+  region: singapore
+  plan: 0.1c-256mb
+  diskSizeGB: 1
+  databaseName: enrollment_db
+  ipAllowList: []
+- name: skillbridge-notifications-db
+  region: singapore
+  plan: 0.1c-256mb
+  diskSizeGB: 1
+  databaseName: notifications_db
+  ipAllowList: []
+envVarGroups:
+- name: skillbridge-shared
+  envVars:
+  - key: NOTIFICATION_INTERNAL_TOKEN
+    generateValue: true

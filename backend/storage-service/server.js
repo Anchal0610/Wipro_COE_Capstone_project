@@ -8,7 +8,10 @@ import { files } from "./provider.js";
 const app = express();
 app.disable("x-powered-by");
 const jwks = createRemoteJWKSet(
-  new URL(process.env.JWT_JWKS_URL || "http://localhost:8081/api/auth/jwks"),
+  new URL(
+    process.env.JWT_JWKS_URL ||
+      `http://${process.env.AUTH_SERVICE_HOST || "localhost"}:8081/api/auth/jwks`,
+  ),
 );
 const limit = Number(process.env.MAX_UPLOAD_BYTES || 8_388_608);
 if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50_000_000)

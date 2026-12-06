@@ -17,7 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 class CourseClient {
     private final RestClient client;
 
-    CourseClient(@Value("${COURSE_SERVICE_URL:http://localhost:8082}") String url) {
+    CourseClient(@Value("${COURSE_SERVICE_URL:http://${COURSE_SERVICE_HOST:localhost}:8082}") String url) {
         var request = new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
         request.setReadTimeout(Duration.ofSeconds(4));
         client = RestClient.builder().baseUrl(url).requestFactory(request).build();

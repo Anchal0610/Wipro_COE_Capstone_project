@@ -22,7 +22,7 @@ Open [SkillBridge](http://localhost:5173). Public registration creates an employ
 | Redis | 6379 | Compose network |
 | SeaweedFS S3 API | 9000 | Loopback |
 
-See [setup](docs/setup-guide.md), [testing](docs/testing-guide.md), [architecture](docs/architecture/system-architecture.md), [API map](docs/api/API.md), [requirement coverage](docs/REQUIREMENTS.md), and [verification and gaps](docs/PROGRESS.md).
+See [setup](docs/setup-guide.md), [testing](docs/testing-guide.md), [local evaluator demo](docs/local-evaluator-demo.md), [architecture](docs/architecture/system-architecture.md), [API map](docs/api/API.md), [requirement coverage](docs/REQUIREMENTS.md), and [verification and gaps](docs/PROGRESS.md).
 
 ## Operational commands
 
@@ -35,3 +35,7 @@ npm run docker:down
 Named PostgreSQL, Redis, and object-storage volumes retain data after stopping or removing containers. The development S3 endpoint, bucket and credentials can be replaced with an AWS S3-compatible provider. Configure a public signing endpoint only when external presigned URLs are needed.
 
 Use HTTPS and `AUTH_SECURE_COOKIE=true` in deployed environments. Mount a managed PKCS#8 RSA private key as `JWT_PRIVATE_KEY_FILE` in Auth Service for stable JWT signing. Ephemeral keys suit local development and invalidate access tokens on Auth restart. Set managed credentials, a network policy, application URL, storage policies and a backup plan before exposing the project.
+
+## Deploy on Render
+
+See the [Render deployment guide](docs/deployment-render.md) for the Blueprint, required secrets, estimated cost, and post-deployment checks.

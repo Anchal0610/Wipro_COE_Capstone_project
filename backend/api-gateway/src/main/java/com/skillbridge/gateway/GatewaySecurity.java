@@ -12,7 +12,7 @@ import org.springframework.security.web.server.context.NoOpServerSecurityContext
 
 @Configuration(proxyBeanMethods = false)
 class GatewaySecurity {
-    @Bean ReactiveJwtDecoder decoder(@Value("${JWT_JWKS_URL:http://localhost:8081/api/auth/jwks}") String url) {
+    @Bean ReactiveJwtDecoder decoder(@Value("${JWT_JWKS_URL:http://${AUTH_SERVICE_HOST:localhost}:8081/api/auth/jwks}") String url) {
         var decoder = NimbusReactiveJwtDecoder.withJwkSetUri(url).build();
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
             JwtValidators.createDefaultWithIssuer("skillbridge"),

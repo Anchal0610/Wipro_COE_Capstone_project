@@ -19,12 +19,15 @@ import org.springframework.web.server.ResponseStatusException;
 class EnrollmentController {
     private static final String COLUMNS = "id,user_id,course_id,status,progress,enrolled_at,completed_at";
     private final JdbcClient db;
+    private final EnrollmentRepository enrollments;
     private final CourseClient courses;
     private final Certificates certificates;
     private final Notifications notifications;
 
-    EnrollmentController(JdbcClient db, CourseClient courses, Certificates certificates, Notifications notifications) {
+    EnrollmentController(JdbcClient db, EnrollmentRepository enrollments, CourseClient courses,
+                         Certificates certificates, Notifications notifications) {
         this.db = db;
+        this.enrollments = enrollments;
         this.courses = courses;
         this.certificates = certificates;
         this.notifications = notifications;
@@ -59,7 +62,7 @@ class EnrollmentController {
         if (seats >= course.capacity()) throw conflict("Course is full");
         var enrollment = db.sql("""
             INSERT INTO enrollments(user_id,course_id) VALUES (:user,:course)
-            ON CONFLICT (user_id,course_id) DO UPDATE SET status='ENROLLED',progress=0,enrolled_at=now(),
+            ON CONFLICT (user_id,course_id) DO UPDATE SET status='ENROLLED',progress=0,enrolled_at=clock_timestamp(),
                 started_at=NULL,completed_at=NULL,updated_at=now()
             RETURNING
             """ + COLUMNS).params(Map.of("user", user, "course", courseId)).query(Enrollment.class).single();
@@ -76,8 +79,8 @@ class EnrollmentController {
 
     @GetMapping("/api/enrollments/me")
     List<Enrollment> mine(@AuthenticationPrincipal Jwt jwt) {
-        return db.sql("SELECT " + COLUMNS + " FROM enrollments WHERE user_id=:user ORDER BY enrolled_at DESC LIMIT 100")
-            .param("user", user(jwt)).query(Enrollment.class).list();
+        return enrollments.findTop100ByUserIdOrderByEnrolledAtDescIdDesc(user(jwt)).stream()
+            .map(EnrollmentRow::toResponse).toList();
     }
 
     @GetMapping("/api/enrollments")
@@ -160,8 +163,8 @@ class EnrollmentController {
         if (assessment == null || assessment.id() != assessmentId) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         var grade = courses.grade(enrollment.courseId(), assessmentId, input.choices(), jwt);
         var attempt = db.sql("""
-            INSERT INTO assessment_attempts(enrollment_id,assessment_id,score,passed)
-            VALUES (:enrollment,:assessment,:score,:passed)
+            INSERT INTO assessment_attempts(enrollment_id,assessment_id,score,passed,submitted_at)
+            VALUES (:enrollment,:assessment,:score,:passed,clock_timestamp())
             RETURNING id,assessment_id,score,passed,submitted_at
             """).params(Map.of("enrollment", id, "assessment", assessmentId, "score", grade.score(), "passed", grade.passed()))
             .query(Attempt.class).single();
@@ -173,13 +176,24 @@ class EnrollmentController {
     @GetMapping("/api/enrollments/{id}/assessment-attempts")
     List<Attempt> attempts(@PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
         owned(id, jwt, false);
-        return db.sql("SELECT id,assessment_id,score,passed,submitted_at FROM assessment_attempts WHERE enrollment_id=:id ORDER BY id DESC LIMIT 100")
-            .param("id", id).query(Attempt.class).list();
+        return db.sql("""
+            SELECT attempt.id, attempt.assessment_id, attempt.score, attempt.passed, attempt.submitted_at
+            FROM assessment_attempts attempt
+            JOIN enrollments enrollment ON enrollment.id = attempt.enrollment_id
+            WHERE enrollment.id = :id AND attempt.submitted_at >= enrollment.enrolled_at
+            ORDER BY attempt.id DESC LIMIT 100
+            """).param("id", id).query(Attempt.class).list();
     }
 
     private boolean hasPassed(long id, long assessment) {
-        return db.sql("SELECT EXISTS (SELECT 1 FROM assessment_attempts WHERE enrollment_id=:id AND assessment_id=:assessment AND passed)")
-            .params(Map.of("id",id,"assessment",assessment)).query(Boolean.class).single();
+        return db.sql("""
+            SELECT EXISTS (
+                SELECT 1 FROM assessment_attempts attempt
+                JOIN enrollments enrollment ON enrollment.id = attempt.enrollment_id
+                WHERE enrollment.id = :id AND attempt.assessment_id = :assessment AND attempt.passed
+                    AND attempt.submitted_at >= enrollment.enrolled_at
+            )
+            """).params(Map.of("id", id, "assessment", assessment)).query(Boolean.class).single();
     }
 
     private Enrollment updateProgress(Enrollment enrollment, int percent, boolean passed, Jwt jwt) {

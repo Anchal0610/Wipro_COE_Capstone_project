@@ -100,6 +100,28 @@ await request("POST", "/api/courses", {
   body: input,
   status: 403,
 });
+const { data: draft } = await request("POST", "/api/courses", {
+  token: admin,
+  body: { ...input, title: `Draft ${run}` },
+  status: 201,
+});
+const draftPath = `/api/courses/${draft.id}`;
+const editedTitle = `Edited draft ${run}`;
+await request("PUT", draftPath, {
+  token: admin,
+  body: { ...input, title: editedTitle },
+});
+assert.equal(
+  (await request("GET", draftPath, { token: admin })).data.title,
+  editedTitle,
+);
+const draftFilter = `/api/courses?manage=true&status=DRAFT&q=${encodeURIComponent(editedTitle)}`;
+await request("GET", draftFilter, { token: employee, status: 403 });
+const { data: drafts } = await request("GET", draftFilter, { token: admin });
+assert.ok(drafts.content.some(({ id }) => id === draft.id));
+await request("DELETE", draftPath, { token: employee, status: 403 });
+await request("DELETE", draftPath, { token: admin, status: 204 });
+await request("GET", draftPath, { token: admin, status: 404 });
 const { data: course } = await request("POST", "/api/courses", {
   token: admin,
   body: input,
@@ -189,6 +211,10 @@ const winner = results.findIndex((response) => response.status === 201);
 const holder = candidates[winner];
 const other = candidates[(winner + 1) % candidates.length];
 const enrollment = await results[winner].json();
+const { data: myEnrollments } = await request("GET", "/api/enrollments/me", {
+  token: holder,
+});
+assert.ok(myEnrollments.some(({ id }) => id === enrollment.id));
 await request("GET", `/api/enrollments/${enrollment.id}`, {
   token: other,
   status: 404,
@@ -232,6 +258,34 @@ const wrong = await request("POST", attemptsPath, {
   status: 201,
 });
 assert.equal(wrong.data.passed, false);
+const historyPath = `/api/enrollments/${enrollment.id}/assessment-attempts`;
+assert.deepEqual(
+  (await request("GET", historyPath, { token: holder })).data.map(
+    ({ id }) => id,
+  ),
+  [wrong.data.id],
+);
+await request("PATCH", `/api/enrollments/${enrollment.id}/cancel`, {
+  token: holder,
+});
+const { data: reEnrolled } = await request("POST", "/api/enrollments", {
+  token: holder,
+  body: { courseId: course.id },
+  status: 201,
+});
+assert.equal(reEnrolled.id, enrollment.id);
+assert.equal(reEnrolled.progress, 0);
+assert.deepEqual(
+  (await request("GET", historyPath, { token: holder })).data,
+  [],
+);
+const { data: restartedProgress } = await request(
+  "POST",
+  `/api/enrollments/${enrollment.id}/lessons/${lesson.id}/complete`,
+  { token: holder },
+);
+assert.equal(restartedProgress.enrollment.status, "IN_PROGRESS");
+
 assert.equal(
   (await request("GET", "/api/certificates/me", { token: holder })).data.length,
   0,
@@ -243,6 +297,16 @@ const right = await request("POST", attemptsPath, {
 });
 assert.equal(right.data.score, 100);
 assert.equal(right.data.passed, true);
+assert.deepEqual(
+  (await request("GET", historyPath, { token: holder })).data.map(
+    ({ id }) => id,
+  ),
+  [right.data.id],
+);
+await request("PATCH", `/api/enrollments/${enrollment.id}/cancel`, {
+  token: holder,
+  status: 409,
+});
 const { data: certificates } = await request("GET", "/api/certificates/me", {
   token: holder,
 });
@@ -273,12 +337,20 @@ const uploaded = await fetch(`${base}/api/storage/files`, {
   headers: {
     Authorization: `Bearer ${holder}`,
     "Content-Type": "application/pdf",
-    "X-File-Name": "smoke.pdf",
+    "X-File-Name": `smoke-${run}.pdf`,
   },
 });
 assert.equal(uploaded.status, 201, await uploaded.clone().text());
 const { key } = await uploaded.json();
 await request("GET", `/api/storage/files/${key}/metadata`, {
+  token: other,
+  status: 404,
+});
+await request("GET", `/api/storage/files/${key}`, {
+  token: other,
+  status: 404,
+});
+await request("GET", `/api/storage/files/${key}/signed-url`, {
   token: other,
   status: 404,
 });
@@ -344,5 +416,5 @@ if (process.env.VERIFY_NOTIFICATIONS === "true")
     "Passed: notification delivery, durable history, announcements and read ownership.",
   );
 console.log(
-  "Passed: registration, credential rejection, refresh rotation, role restrictions, publishing, search, ownership, concurrent capacity, lesson progression, assessment scoring, certificate ownership and a private S3 file round trip.",
+  "Passed: registration, credential rejection, refresh rotation, role restrictions, publishing, search, ownership, concurrent capacity, lesson progression, assessment scoring, certificate ownership and a private S3 file round trip and cross-account access denial.",
 );

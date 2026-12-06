@@ -7,7 +7,7 @@ spring:
   application:
     name: enrollment-service
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/enrollment_db}
+    url: ${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:enrollment_db}}
     username: ${DB_USER:enrollment_app}
     password: ${DB_PASSWORD:local_enrollment_password}
   jpa:
