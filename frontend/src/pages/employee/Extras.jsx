@@ -135,7 +135,9 @@ export function Assessment({ courseId, enrollmentId, ready }) {
         choices: answers,
       }),
     onSuccess: () => {
-      cache.invalidateQueries({ queryKey: ["progress", user?.id, enrollmentId] });
+      cache.invalidateQueries({
+        queryKey: ["progress", user?.id, enrollmentId],
+      });
       cache.invalidateQueries({ queryKey: ["enrollments", user?.id] });
       cache.invalidateQueries({ queryKey: ["certificates", user?.id] });
     },

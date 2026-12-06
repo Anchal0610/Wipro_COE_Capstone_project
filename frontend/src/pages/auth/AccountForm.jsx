@@ -19,7 +19,11 @@ const registration = credentials.extend({
 
 function resolveRedirect(from, role) {
   const fallback = role === "ADMIN" ? "/admin" : "/employee";
-  if (typeof from !== "string" || !from.startsWith("/") || from.startsWith("//")) {
+  if (
+    typeof from !== "string" ||
+    !from.startsWith("/") ||
+    from.startsWith("//")
+  ) {
     return fallback;
   }
   if (from.startsWith("/login") || from.startsWith("/register")) {
@@ -40,7 +44,9 @@ export function AccountForm({ create = false }) {
   });
 
   if (user) {
-    return <Navigate to={resolveRedirect(location.state?.from, user.role)} replace />;
+    return (
+      <Navigate to={resolveRedirect(location.state?.from, user.role)} replace />
+    );
   }
 
   const fields = [
