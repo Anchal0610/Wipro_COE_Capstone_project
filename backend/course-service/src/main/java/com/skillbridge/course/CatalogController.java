@@ -124,8 +124,12 @@ class CatalogController {
     @Transactional
     void delete(@PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
         requireAdmin(jwt);
+        lockPrerequisiteGraph();
         var course = find(id);
         if (course.publishedAt != null) throw new ResponseStatusException(HttpStatus.CONFLICT, "Archive previously published courses");
+        boolean referenced = db.sql("SELECT EXISTS (SELECT 1 FROM courses WHERE prerequisite_id=:id)")
+            .param("id", id).query(Boolean.class).single();
+        if (referenced) throw new ResponseStatusException(HttpStatus.CONFLICT, "Remove this course from other courses' prerequisites before deleting it");
         courses.delete(course);
     }
 
@@ -160,13 +164,17 @@ class CatalogController {
         return courses.findById(id).orElseThrow(CatalogController::missing);
     }
 
+    private void lockPrerequisiteGraph() {
+        db.sql("SELECT pg_advisory_xact_lock(173433991)").query((row, index) -> true).single();
+    }
+
     private void apply(Course course, CourseInput input) {
         if (input.categoryId() != null && db.sql("SELECT id FROM categories WHERE id=:id")
             .param("id", input.categoryId()).query(Long.class).optional().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Category does not exist");
         }
         if (input.prerequisiteId() != null) {
-            db.sql("SELECT pg_advisory_xact_lock(173433991)").query((row, index) -> true).single();
+            lockPrerequisiteGraph();
             if (course.id != null && db.sql("""
                 WITH RECURSIVE prerequisites(id, prerequisite_id) AS (
                    SELECT id,prerequisite_id FROM courses WHERE id=:prerequisite

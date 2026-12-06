@@ -120,6 +120,15 @@ await request("GET", draftFilter, { token: employee, status: 403 });
 const { data: drafts } = await request("GET", draftFilter, { token: admin });
 assert.ok(drafts.content.some(({ id }) => id === draft.id));
 await request("DELETE", draftPath, { token: employee, status: 403 });
+const { data: dependent } = await request("POST", "/api/courses", {
+  token: admin,
+  body: { ...input, title: `Dependent ${run}`, prerequisiteId: draft.id },
+  status: 201,
+});
+const dependentPath = `/api/courses/${dependent.id}`;
+await request("DELETE", draftPath, { token: admin, status: 409 });
+await request("GET", draftPath, { token: admin });
+await request("DELETE", dependentPath, { token: admin, status: 204 });
 await request("DELETE", draftPath, { token: admin, status: 204 });
 await request("GET", draftPath, { token: admin, status: 404 });
 const { data: course } = await request("POST", "/api/courses", {
@@ -376,6 +385,22 @@ assert.deepEqual(
 await request("PATCH", `/api/enrollments/${enrollment.id}/cancel`, {
   token: holder,
   status: 409,
+});
+const { data: advanced } = await request("POST", "/api/courses", {
+  token: admin,
+  body: { ...input, title: `Advanced ${run}`, prerequisiteId: course.id },
+  status: 201,
+});
+await request("PATCH", `/api/courses/${advanced.id}/publish`, { token: admin });
+await request("POST", "/api/enrollments", {
+  token: other,
+  body: { courseId: advanced.id },
+  status: 409,
+});
+await request("POST", "/api/enrollments", {
+  token: holder,
+  body: { courseId: advanced.id },
+  status: 201,
 });
 const { data: certificates } = await request("GET", "/api/certificates/me", {
   token: holder,
