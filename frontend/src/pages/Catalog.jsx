@@ -104,11 +104,11 @@ export function Catalog() {
 
   const hasActiveFilters = Boolean(
     filters.q ||
-      filters.categoryId ||
-      filters.difficulty ||
-      filters.minRating ||
-      filters.maxDuration ||
-      filters.sort !== "newest",
+    filters.categoryId ||
+    filters.difficulty ||
+    filters.minRating ||
+    filters.maxDuration ||
+    filters.sort !== "newest",
   );
 
   function update(key, value) {
@@ -220,11 +220,7 @@ export function Catalog() {
             <Search size={17} /> Search
           </button>
           {hasActiveFilters && (
-            <button
-              type="button"
-              className="button"
-              onClick={resetFilters}
-            >
+            <button type="button" className="button" onClick={resetFilters}>
               <RotateCcw size={15} /> Reset
             </button>
           )}
@@ -451,7 +447,11 @@ export function CourseDetail() {
                     ))
                   )}
                 </div>
-                <CourseThumbnail src={item.thumbnailUrl} variant="detail" eager />
+                <CourseThumbnail
+                  src={item.thumbnailUrl}
+                  variant="detail"
+                  eager
+                />
               </div>
             </article>
             <section className="panel prose">

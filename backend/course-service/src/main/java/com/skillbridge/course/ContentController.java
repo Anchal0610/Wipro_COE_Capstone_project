@@ -22,7 +22,7 @@ class ContentController {
     private final Courses courses;
     private final RestClient enrollments;
 
-    ContentController(JdbcClient db, Courses courses, @Value("${ENROLLMENT_SERVICE_URL:http://localhost:8083}") String url) {
+    ContentController(JdbcClient db, Courses courses, @Value("${ENROLLMENT_SERVICE_URL:http://${ENROLLMENT_SERVICE_HOST:localhost}:8083}") String url) {
         this.db = db;
         this.courses = courses;
         var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());

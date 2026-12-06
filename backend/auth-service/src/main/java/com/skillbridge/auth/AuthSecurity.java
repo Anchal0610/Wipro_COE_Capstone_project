@@ -28,9 +28,11 @@ class AuthSecurity {
     static final String ISSUER = "skillbridge";
     static final String AUDIENCE = "skillbridge-api";
 
-    @Bean RSAKey signingKey(@Value("${skillbridge.jwt.private-key-file:}") String keyFile) throws Exception {
-        if (!keyFile.isBlank()) {
-            String pem = Files.readString(Path.of(keyFile))
+    @Bean RSAKey signingKey(@Value("${skillbridge.jwt.private-key-file:}") String keyFile,
+                            @Value("${JWT_PRIVATE_KEY_PEM:}") String privateKeyPem) throws Exception {
+        String configuredKey = keyFile.isBlank() ? privateKeyPem : Files.readString(Path.of(keyFile));
+        if (!configuredKey.isBlank()) {
+            String pem = configuredKey
                 .replace("-----BEGIN PRIVATE KEY-----", "").replace("-----END PRIVATE KEY-----", "")
                 .replaceAll("\\s+", "");
             var factory = KeyFactory.getInstance("RSA");

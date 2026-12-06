@@ -524,3 +524,14 @@ progress {
     animation: none;
   }
 }
+
+.catalog-result-count {
+  color: #4b625d;
+  font-weight: 650;
+}
+
+.continue-card {
+  margin-bottom: 1.25rem;
+  background: #e9f4eb;
+  border-color: #c3ddcd;
+}

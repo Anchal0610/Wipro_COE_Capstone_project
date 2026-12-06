@@ -64,11 +64,18 @@ function ManageCourses() {
   const cache = useQueryClient();
   const [page, setPage] = useState(0);
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [keyword, setKeyword] = useState("");
+  const [search, setSearch] = useState("");
   const courses = useQuery({
-    queryKey: ["manage-courses", user?.id, page],
+    queryKey: ["manage-courses", user?.id, page, search, statusFilter],
     enabled: Boolean(user?.id),
     queryFn: async () => {
-      const result = await load("/courses", { manage: true, page });
+      const result = await load("/courses", {
+        manage: true,
+        page,
+        q: search,
+        status: statusFilter === "ALL" ? undefined : statusFilter,
+      });
       for (const course of result.content) {
         cache.setQueryData(["course", String(course.id)], course);
       }
@@ -85,7 +92,10 @@ function ManageCourses() {
             <select
               aria-label="Filter by status"
               value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
+              onChange={(event) => {
+                setPage(0);
+                setStatusFilter(event.target.value);
+              }}
             >
               <option value="ALL">All statuses</option>
               <option value="PUBLISHED">Published</option>
@@ -98,16 +108,32 @@ function ManageCourses() {
           </Link>
         </div>
       </div>
+      <form
+        className="filters panel"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setPage(0);
+          setSearch(keyword.trim());
+        }}
+      >
+        <label className="search-field">
+          Search courses
+          <input
+            value={keyword}
+            onChange={(event) => setKeyword(event.target.value)}
+            maxLength={120}
+          />
+        </label>
+        <button className="button">Search</button>
+      </form>
       <QueryState
         query={courses}
         loading={<TableSkeleton />}
         errorTitle="Could not load courses"
       >
         {(result) => {
-          const rows =
-            statusFilter === "ALL"
-              ? result.content
-              : result.content.filter((course) => course.status === statusFilter);
+          const rows = result.content;
+          const filtered = Boolean(search) || statusFilter !== "ALL";
           return (
             <>
               <div className="panel table-wrap">
@@ -153,11 +179,11 @@ function ManageCourses() {
                 ) : (
                   <div className="empty-panel">
                     <p>
-                      {result.content.length
-                        ? "No courses match the selected status on this page."
+                      {filtered
+                        ? "No courses match your filters."
                         : "No courses yet. Create one to get started."}
                     </p>
-                    {!result.content.length && (
+                    {!filtered && (
                       <Link className="button primary" to="courses/new">
                         New course
                       </Link>
@@ -399,7 +425,7 @@ function CourseEditor({ course }) {
               className="button"
               disabled={mutation.isPending}
               onClick={() => {
-                if (window.confirm("Delete this draft course?"))
+                if (window.confirm(`Delete the draft “${course.title}”?`))
                   mutation.mutate({ action: "delete" });
               }}
             >

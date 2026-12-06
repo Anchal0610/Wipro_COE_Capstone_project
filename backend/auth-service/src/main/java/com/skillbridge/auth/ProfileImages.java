@@ -15,7 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 class ProfileImages {
     private final RestClient storage;
 
-    ProfileImages(@Value("${STORAGE_SERVICE_URL:http://localhost:8085}") String url) {
+    ProfileImages(@Value("${STORAGE_SERVICE_URL:http://${STORAGE_SERVICE_HOST:localhost}:8085}") String url) {
         var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(2)).build());
         factory.setReadTimeout(Duration.ofSeconds(4));

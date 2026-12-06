@@ -57,8 +57,14 @@ export function Employee() {
       >
         {(all) => {
           const active = all.filter((item) => item.status !== "CANCELLED");
+          const continuing =
+            active.find((item) => item.status === "IN_PROGRESS") ??
+            active.find((item) => item.status === "ENROLLED");
           return (
             <>
+              {continuing && (
+                <EnrollmentCard enrollment={continuing} featured />
+              )}
               <div className="stat-grid">
                 <div className="panel stat">
                   <span>My courses</span>
@@ -84,7 +90,7 @@ export function Employee() {
                 </div>
               </div>
               <div className="split">
-                <h2>My learning</h2>
+                <h2>My Enrollments</h2>
                 <div className="actions">
                   <Link to="/employee/certificates">Certificates</Link>
                   <Link to="/courses">Browse catalog</Link>
@@ -116,7 +122,7 @@ export function Employee() {
   );
 }
 
-function EnrollmentCard({ enrollment, index }) {
+function EnrollmentCard({ enrollment, index, featured = false }) {
   const course = useQuery({
     queryKey: ["course", String(enrollment.courseId)],
     staleTime: COURSE_STALE_MS,
@@ -131,10 +137,15 @@ function EnrollmentCard({ enrollment, index }) {
         : "Start learning";
 
   return (
-    <article className="panel course-card">
+    <article
+      className={
+        featured ? "panel course-card continue-card" : "panel course-card"
+      }
+    >
+      {featured && <p className="eyebrow">Pick up where you left off</p>}
       <CourseThumbnail
         src={course.data?.thumbnailUrl}
-        eager={index < 4}
+        eager={featured || index < 4}
       />
       <span className="tag">
         {enrollment.status.toLowerCase().replace("_", " ")}
@@ -147,7 +158,9 @@ function EnrollmentCard({ enrollment, index }) {
         )}
       </h2>
       {course.isError && (
-        <p className="muted">Course details are not listed in the public catalog.</p>
+        <p className="muted">
+          Course details are not listed in the public catalog.
+        </p>
       )}
       <progress
         max="100"
@@ -161,7 +174,7 @@ function EnrollmentCard({ enrollment, index }) {
           className="button primary"
           to={`/employee/learning/${enrollment.id}`}
         >
-          {actionLabel}
+          {featured ? "Resume course" : actionLabel}
         </Link>
       </footer>
     </article>
@@ -207,7 +220,10 @@ export function Learning() {
       <Link className="back" to="/employee">
         ← My learning
       </Link>
-      <QueryState query={progress} errorTitle="Could not load learning workspace">
+      <QueryState
+        query={progress}
+        errorTitle="Could not load learning workspace"
+      >
         {(data) => (
           <>
             <header className="section-heading">

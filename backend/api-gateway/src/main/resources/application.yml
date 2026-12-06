@@ -23,32 +23,32 @@ spring:
         - RemoveRequestHeader=X-User-Role
       routes:
         - id: auth-service
-          uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+          uri: ${AUTH_SERVICE_URL:http://${AUTH_SERVICE_HOST:localhost}:8081}
           predicates:
             - Path=/api/auth/**,/api/users,/api/users/**
         - id: course-service
-          uri: ${COURSE_SERVICE_URL:http://localhost:8082}
+          uri: ${COURSE_SERVICE_URL:http://${COURSE_SERVICE_HOST:localhost}:8082}
           predicates:
             - Path=/api/courses,/api/courses/**,/api/categories,/api/categories/**,/api/modules/**,/api/lessons/**
         - id: enrollment-service
-          uri: ${ENROLLMENT_SERVICE_URL:http://localhost:8083}
+          uri: ${ENROLLMENT_SERVICE_URL:http://${ENROLLMENT_SERVICE_HOST:localhost}:8083}
           predicates:
             - Path=/api/enrollments,/api/enrollments/**,/api/certificates/**
         - id: storage-service
-          uri: ${STORAGE_SERVICE_URL:http://localhost:8085}
+          uri: ${STORAGE_SERVICE_URL:http://${STORAGE_SERVICE_HOST:localhost}:8085}
           predicates:
             - Path=/api/storage/**
         - id: notifications-service
-          uri: ${SOCKET_SERVICE_URL:http://localhost:8084}
+          uri: ${SOCKET_SERVICE_URL:http://${SOCKET_SERVICE_HOST:localhost}:8084}
           predicates:
             - Path=/api/notifications,/api/notifications/**
         - id: socket-websocket
-          uri: ${SOCKET_WS_URL:ws://localhost:8084}
+          uri: ${SOCKET_WS_URL:ws://${SOCKET_SERVICE_HOST:localhost}:8084}
           predicates:
             - Path=/socket.io/**
             - Header=Upgrade, (?i)websocket
         - id: socket-polling
-          uri: ${SOCKET_SERVICE_URL:http://localhost:8084}
+          uri: ${SOCKET_SERVICE_URL:http://${SOCKET_SERVICE_HOST:localhost}:8084}
           predicates:
             - Path=/socket.io/**
 management:
