@@ -7,7 +7,7 @@ spring:
   application:
     name: auth-service
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/auth_db}
+    url: ${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:auth_db}}
     username: ${DB_USER:auth_app}
     password: ${DB_PASSWORD:local_auth_password}
   jpa:

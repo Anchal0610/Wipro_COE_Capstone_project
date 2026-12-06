@@ -27,7 +27,10 @@ db.on("error", (error) =>
   console.error("Notification database connection error", error.code),
 );
 const jwks = createRemoteJWKSet(
-  new URL(process.env.JWT_JWKS_URL || "http://localhost:8081/api/auth/jwks"),
+  new URL(
+    process.env.JWT_JWKS_URL ||
+      `http://${process.env.AUTH_SERVICE_HOST || "localhost"}:8081/api/auth/jwks`,
+  ),
 );
 const app = express();
 app.disable("x-powered-by");
@@ -132,7 +135,9 @@ app.patch("/api/notifications/:id/read", async (request, response) => {
   );
   response.sendStatus(result.rowCount ? 204 : 404);
 });
-const authBase = process.env.AUTH_SERVICE_URL || "http://localhost:8081";
+const authBase =
+  process.env.AUTH_SERVICE_URL ||
+  `http://${process.env.AUTH_SERVICE_HOST || "localhost"}:8081`;
 app.get("/api/notifications/announcements", async (request, response) => {
   if (request.user.role !== "ADMIN") return response.sendStatus(403);
   const { rows } = await db.query(

@@ -30,7 +30,7 @@ class Certificates {
     private final RestClient storage;
 
     Certificates(JdbcClient db, @Value("${PUBLIC_APP_URL:http://localhost:5173}") String publicUrl,
-                 @Value("${STORAGE_SERVICE_URL:http://localhost:8085}") String storageUrl) {
+                 @Value("${STORAGE_SERVICE_URL:http://${STORAGE_SERVICE_HOST:localhost}:8085}") String storageUrl) {
         this.db = db;
         this.publicUrl = publicUrl.replaceFirst("/$", "");
         var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)

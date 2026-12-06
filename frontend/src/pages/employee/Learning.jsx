@@ -24,8 +24,14 @@ export function Employee() {
       <QueryState query={query}>
         {(all) => {
           const active = all.filter((item) => item.status !== "CANCELLED");
+          const continuing =
+            active.find((item) => item.status === "IN_PROGRESS") ??
+            active.find((item) => item.status === "ENROLLED");
           return (
             <>
+              {continuing && (
+                <EnrollmentCard enrollment={continuing} featured />
+              )}
               <div className="stat-grid">
                 <div className="panel stat">
                   <span>My courses</span>
@@ -51,7 +57,7 @@ export function Employee() {
                 </div>
               </div>
               <div className="split">
-                <h2>My learning</h2>
+                <h2>My Enrollments</h2>
                 <div className="actions">
                   <Link to="/employee/certificates">Certificates</Link>
                   <Link to="/courses">Browse catalog</Link>
@@ -64,7 +70,12 @@ export function Employee() {
                   ))}
                 </div>
               ) : (
-                <p className="panel">Your enrolled courses will appear here.</p>
+                <div className="panel">
+                  <p>Your enrolled courses will appear here.</p>
+                  <Link to="/courses" className="button primary">
+                    Browse courses
+                  </Link>
+                </div>
               )}
             </>
           );
@@ -74,14 +85,22 @@ export function Employee() {
   );
 }
 
-function EnrollmentCard({ enrollment }) {
+function EnrollmentCard({ enrollment, featured = false }) {
   const course = useQuery({
     queryKey: ["course", String(enrollment.courseId)],
     queryFn: () => load(`/courses/${enrollment.courseId}`),
   });
   return (
-    <article className="panel course-card">
-      <GraduationCap size={24} />
+    <article
+      className={
+        featured ? "panel course-card continue-card" : "panel course-card"
+      }
+    >
+      {featured ? (
+        <p className="eyebrow">Pick up where you left off</p>
+      ) : (
+        <GraduationCap size={24} />
+      )}
       <h2>{course.data?.title || `Course #${enrollment.courseId}`}</h2>
       <progress
         max="100"
@@ -89,8 +108,11 @@ function EnrollmentCard({ enrollment }) {
         aria-label="Course progress"
       />
       <p>{enrollment.progress}% complete</p>
-      <Link className="button" to={`/employee/learning/${enrollment.id}`}>
-        Open course
+      <Link
+        className={featured ? "button primary" : "button"}
+        to={`/employee/learning/${enrollment.id}`}
+      >
+        {featured ? "Continue learning" : "Open course"}
       </Link>
     </article>
   );

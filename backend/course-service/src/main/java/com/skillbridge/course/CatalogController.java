@@ -40,10 +40,13 @@ class CatalogController {
         @RequestParam(required=false) @DecimalMin("0") @DecimalMax("5") Double minRating,
         @RequestParam(defaultValue="newest") String sort, @RequestParam(defaultValue="0") @Min(0) int page,
         @RequestParam(defaultValue="12") @Min(1) @Max(50) int size,
-        @RequestParam(defaultValue="false") boolean manage, @AuthenticationPrincipal Jwt jwt) {
+        @RequestParam(defaultValue="false") boolean manage,
+        @RequestParam(required=false) @Pattern(regexp="DRAFT|PUBLISHED|ARCHIVED") String status,
+        @AuthenticationPrincipal Jwt jwt) {
         if (manage) requireAdmin(jwt);
         Specification<Course> filters = (root, query, cb) ->
             manage ? cb.conjunction() : cb.equal(root.get("status"), "PUBLISHED");
+        if (manage && status != null) filters = filters.and((root, query, cb) -> cb.equal(root.get("status"), status));
         if (categoryId != null) filters = filters.and((root, query, cb) -> cb.equal(root.get("categoryId"), categoryId));
         if (difficulty != null) filters = filters.and((root, query, cb) -> cb.equal(root.get("difficulty"), difficulty));
         if (maxDuration != null) filters = filters.and((root, query, cb) -> cb.le(root.get("duration"), maxDuration));
