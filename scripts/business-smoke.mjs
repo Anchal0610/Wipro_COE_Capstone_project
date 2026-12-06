@@ -258,6 +258,34 @@ const wrong = await request("POST", attemptsPath, {
   status: 201,
 });
 assert.equal(wrong.data.passed, false);
+const historyPath = `/api/enrollments/${enrollment.id}/assessment-attempts`;
+assert.deepEqual(
+  (await request("GET", historyPath, { token: holder })).data.map(
+    ({ id }) => id,
+  ),
+  [wrong.data.id],
+);
+await request("PATCH", `/api/enrollments/${enrollment.id}/cancel`, {
+  token: holder,
+});
+const { data: reEnrolled } = await request("POST", "/api/enrollments", {
+  token: holder,
+  body: { courseId: course.id },
+  status: 201,
+});
+assert.equal(reEnrolled.id, enrollment.id);
+assert.equal(reEnrolled.progress, 0);
+assert.deepEqual(
+  (await request("GET", historyPath, { token: holder })).data,
+  [],
+);
+const { data: restartedProgress } = await request(
+  "POST",
+  `/api/enrollments/${enrollment.id}/lessons/${lesson.id}/complete`,
+  { token: holder },
+);
+assert.equal(restartedProgress.enrollment.status, "IN_PROGRESS");
+
 assert.equal(
   (await request("GET", "/api/certificates/me", { token: holder })).data.length,
   0,
@@ -269,6 +297,16 @@ const right = await request("POST", attemptsPath, {
 });
 assert.equal(right.data.score, 100);
 assert.equal(right.data.passed, true);
+assert.deepEqual(
+  (await request("GET", historyPath, { token: holder })).data.map(
+    ({ id }) => id,
+  ),
+  [right.data.id],
+);
+await request("PATCH", `/api/enrollments/${enrollment.id}/cancel`, {
+  token: holder,
+  status: 409,
+});
 const { data: certificates } = await request("GET", "/api/certificates/me", {
   token: holder,
 });
