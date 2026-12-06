@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -17,13 +17,32 @@ const registration = credentials.extend({
   password: z.string().min(10, "Use at least 10 characters").max(72),
 });
 
+function resolveRedirect(from, role) {
+  const fallback = role === "ADMIN" ? "/admin" : "/employee";
+  if (typeof from !== "string" || !from.startsWith("/") || from.startsWith("//")) {
+    return fallback;
+  }
+  if (from.startsWith("/login") || from.startsWith("/register")) {
+    return fallback;
+  }
+  if (role === "ADMIN" && from.startsWith("/employee")) return fallback;
+  if (role !== "ADMIN" && from.startsWith("/admin")) return fallback;
+  return from;
+}
+
 export function AccountForm({ create = false }) {
-  const { signIn } = useSession();
+  const { signIn, user } = useSession();
   const navigate = useNavigate();
+  const location = useLocation();
   const [error, setError] = useState("");
   const { register, handleSubmit, formState } = useForm({
     resolver: zodResolver(create ? registration : credentials),
   });
+
+  if (user) {
+    return <Navigate to={resolveRedirect(location.state?.from, user.role)} replace />;
+  }
+
   const fields = [
     ...(create
       ? [
@@ -39,15 +58,16 @@ export function AccountForm({ create = false }) {
       create ? "new-password" : "current-password",
     ],
   ];
+
   async function submit(values) {
     setError("");
     try {
       if (create) await api.post("/auth/register", values);
-      const user = await signIn({
+      const signedInUser = await signIn({
         email: values.email,
         password: values.password,
       });
-      navigate(user.role === "ADMIN" ? "/admin" : "/employee", {
+      navigate(resolveRedirect(location.state?.from, signedInUser.role), {
         replace: true,
       });
     } catch (failure) {
@@ -61,6 +81,7 @@ export function AccountForm({ create = false }) {
       );
     }
   }
+
   return (
     <section className="auth panel">
       <p className="eyebrow">SkillBridge account</p>
@@ -91,7 +112,7 @@ export function AccountForm({ create = false }) {
           {create ? "Create account" : "Sign in"} <ArrowRight size={16} />
         </button>
       </form>
-      <Link to={create ? "/login" : "/register"}>
+      <Link to={create ? "/login" : "/register"} state={location.state}>
         {create
           ? "Already have an account? Sign in"
           : "New here? Create an account"}

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import {
   BrowserRouter,
   Link,
@@ -5,6 +6,7 @@ import {
   NavLink,
   Route,
   Routes,
+  useLocation,
   useNavigate,
 } from "react-router-dom";
 import {
@@ -16,20 +18,48 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "./context/Session";
-import { AccountForm } from "./pages/auth/AccountForm";
 import { Catalog, CourseDetail } from "./pages/Catalog";
-import { Employee, Learning } from "./pages/employee/Learning";
-import { Admin } from "./pages/admin/Admin";
-import { Profile } from "./pages/employee/Profile";
-import {
-  Certificates,
-  MyFiles,
-  Notifications,
-  NotificationsConnection,
-  UnreadLink,
-  VerifyCertificate,
-} from "./pages/employee/Extras";
 import { message } from "./services/api";
+
+const AccountForm = lazy(() =>
+  import("./pages/auth/AccountForm").then((m) => ({ default: m.AccountForm })),
+);
+const Employee = lazy(() =>
+  import("./pages/employee/Learning").then((m) => ({ default: m.Employee })),
+);
+const Learning = lazy(() =>
+  import("./pages/employee/Learning").then((m) => ({ default: m.Learning })),
+);
+const Admin = lazy(() =>
+  import("./pages/admin/Admin").then((m) => ({ default: m.Admin })),
+);
+const Profile = lazy(() =>
+  import("./pages/employee/Profile").then((m) => ({ default: m.Profile })),
+);
+const Certificates = lazy(() =>
+  import("./pages/employee/Extras").then((m) => ({ default: m.Certificates })),
+);
+const MyFiles = lazy(() =>
+  import("./pages/employee/Extras").then((m) => ({ default: m.MyFiles })),
+);
+const Notifications = lazy(() =>
+  import("./pages/employee/Extras").then((m) => ({
+    default: m.Notifications,
+  })),
+);
+const NotificationsConnection = lazy(() =>
+  import("./pages/employee/Extras").then((m) => ({
+    default: m.NotificationsConnection,
+  })),
+);
+const UnreadLink = lazy(() =>
+  import("./pages/employee/Extras").then((m) => ({ default: m.UnreadLink })),
+);
+const VerifyCertificate = lazy(() =>
+  import("./pages/employee/Extras").then((m) => ({
+    default: m.VerifyCertificate,
+  })),
+);
 
 function Header() {
   const { user, signOut, loading } = useSession();
@@ -44,6 +74,9 @@ function Header() {
   }
   return (
     <header className="topbar">
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
       <div className="shell nav">
         <Link className="brand" to="/">
           <span>
@@ -53,7 +86,11 @@ function Header() {
         </Link>
         <nav aria-label="Main navigation">
           <NavLink to="/courses">Catalog</NavLink>
-          {user && <UnreadLink />}
+          {user && (
+            <Suspense fallback={<NavLink to="/notifications">Notifications</NavLink>}>
+              <UnreadLink />
+            </Suspense>
+          )}
           {user && <NavLink to="/files">Files</NavLink>}
           {user && <NavLink to="/profile">Profile</NavLink>}
           {user && (
@@ -64,7 +101,7 @@ function Header() {
         </nav>
         {!loading &&
           (user ? (
-            <button className="button" onClick={logout}>
+            <button type="button" className="button" onClick={logout}>
               <LogOut size={16} /> Sign out
             </button>
           ) : (
@@ -118,8 +155,22 @@ function Landing() {
 
 function Protected({ role, children }) {
   const { loading, user } = useSession();
-  if (loading) return <p role="status">Checking your session…</p>;
-  if (!user) return <Navigate to="/login" replace />;
+  const location = useLocation();
+  if (loading)
+    return (
+      <p className="panel" role="status">
+        Checking your session…
+      </p>
+    );
+  if (!user) {
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: `${location.pathname}${location.search}` }}
+      />
+    );
+  }
   if (role && user.role !== role)
     return (
       <Navigate to={user.role === "ADMIN" ? "/admin" : "/employee"} replace />
@@ -128,87 +179,103 @@ function Protected({ role, children }) {
 }
 
 export default function App() {
+  const { user } = useSession();
   return (
     <BrowserRouter>
       <Header />
-      <NotificationsConnection />
-      <main className="shell main">
-        <Routes>
-          <Route path="/" element={<Landing />} />
-          <Route path="/login" element={<AccountForm key="login" />} />
-          <Route
-            path="/register"
-            element={<AccountForm key="register" create />}
-          />
-          <Route path="/courses" element={<Catalog />} />
-          <Route path="/courses/:id" element={<CourseDetail />} />
-          <Route
-            path="/employee"
-            element={
-              <Protected role="EMPLOYEE">
-                <Employee />
-              </Protected>
-            }
-          />
-          <Route
-            path="/employee/learning/:id"
-            element={
-              <Protected role="EMPLOYEE">
-                <Learning />
-              </Protected>
-            }
-          />
-          <Route
-            path="/employee/certificates"
-            element={
-              <Protected role="EMPLOYEE">
-                <Certificates />
-              </Protected>
-            }
-          />
-          <Route path="/verify/:id" element={<VerifyCertificate />} />
-          <Route
-            path="/notifications"
-            element={
-              <Protected>
-                <Notifications />
-              </Protected>
-            }
-          />
-          <Route
-            path="/files"
-            element={
-              <Protected>
-                <MyFiles />
-              </Protected>
-            }
-          />
-          <Route
-            path="/profile"
-            element={
-              <Protected>
-                <Profile />
-              </Protected>
-            }
-          />
-          <Route
-            path="/admin/*"
-            element={
-              <Protected role="ADMIN">
-                <Admin />
-              </Protected>
-            }
-          />
-          <Route
-            path="*"
-            element={
-              <section className="panel">
-                <h1>Page unavailable</h1>
-                <Link to="/">Go home</Link>
-              </section>
-            }
-          />
-        </Routes>
+      {user && (
+        <Suspense fallback={null}>
+          <NotificationsConnection />
+        </Suspense>
+      )}
+      <main id="main-content" className="shell main" tabIndex={-1}>
+        <Suspense
+          fallback={
+            <p className="panel" role="status">
+              Loading page…
+            </p>
+          }
+        >
+          <Routes>
+            <Route path="/" element={<Landing />} />
+            <Route path="/login" element={<AccountForm key="login" />} />
+            <Route
+              path="/register"
+              element={<AccountForm key="register" create />}
+            />
+            <Route path="/courses" element={<Catalog />} />
+            <Route path="/courses/:id" element={<CourseDetail />} />
+            <Route
+              path="/employee"
+              element={
+                <Protected role="EMPLOYEE">
+                  <Employee />
+                </Protected>
+              }
+            />
+            <Route
+              path="/employee/learning/:id"
+              element={
+                <Protected role="EMPLOYEE">
+                  <Learning />
+                </Protected>
+              }
+            />
+            <Route
+              path="/employee/certificates"
+              element={
+                <Protected role="EMPLOYEE">
+                  <Certificates />
+                </Protected>
+              }
+            />
+            <Route path="/verify/:id" element={<VerifyCertificate />} />
+            <Route
+              path="/notifications"
+              element={
+                <Protected>
+                  <Notifications />
+                </Protected>
+              }
+            />
+            <Route
+              path="/files"
+              element={
+                <Protected>
+                  <MyFiles />
+                </Protected>
+              }
+            />
+            <Route
+              path="/profile"
+              element={
+                <Protected>
+                  <Profile />
+                </Protected>
+              }
+            />
+            <Route
+              path="/admin/*"
+              element={
+                <Protected role="ADMIN">
+                  <Admin />
+                </Protected>
+              }
+            />
+            <Route
+              path="*"
+              element={
+                <section className="panel">
+                  <h1>Page unavailable</h1>
+                  <p>The page you requested could not be found.</p>
+                  <Link className="button" to="/">
+                    Go home
+                  </Link>
+                </section>
+              }
+            />
+          </Routes>
+        </Suspense>
       </main>
     </BrowserRouter>
   );

@@ -2,13 +2,17 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { QueryState } from "../../components/common/QueryState";
+import { useSession } from "../../context/Session";
 import { api, message } from "../../services/api";
 import { load } from "../Catalog";
 
 export function Profile() {
+  const { user: sessionUser } = useSession();
   const client = useQueryClient();
+  const profileKey = ["profile", sessionUser?.id];
   const query = useQuery({
-    queryKey: ["profile"],
+    queryKey: profileKey,
+    enabled: Boolean(sessionUser?.id),
     queryFn: () => load("/auth/me"),
   });
   const [photo, setPhoto] = useState("");
@@ -43,13 +47,13 @@ export function Profile() {
       });
       return api.put("/auth/profile/image", { key: data.key });
     },
-    onSuccess: ({ data }) => client.setQueryData(["profile"], data),
+    onSuccess: ({ data }) => client.setQueryData(profileKey, data),
     onError: (error) => toast.error(message(error)),
   });
   const update = useMutation({
     mutationFn: (input) => api.put("/auth/profile", input),
     onSuccess: ({ data }) => {
-      client.setQueryData(["profile"], data);
+      client.setQueryData(profileKey, data);
       toast.success("Profile updated");
     },
     onError: (error) => toast.error(message(error)),
