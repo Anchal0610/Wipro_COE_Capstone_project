@@ -47,11 +47,20 @@ test('course details return to the filtered catalog page', async ({ page }) => {
 
   await page.goto('/courses');
   await expect(page.getByRole('link', { name: course.title, exact: true })).toBeVisible();
+  const waitForResults = (expected) => page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/courses' && response.ok() &&
+      Object.entries(expected).every(([key, value]) => url.searchParams.get(key) === value);
+  });
   await page.getByLabel('Search courses').fill('React');
-  await page.getByRole('button', { name: 'Search', exact: true }).click();
-  await expect(page).toHaveURL((url) => url.searchParams.get('q') === 'React');
-  await page.getByLabel('Sort by').selectOption('title');
-  await expect(page).toHaveURL((url) => url.searchParams.get('sort') === 'title');
+  await Promise.all([
+    waitForResults({ q: 'React' }),
+    page.getByRole('button', { name: 'Search', exact: true }).click(),
+  ]);
+  await Promise.all([
+    waitForResults({ q: 'React', sort: 'title' }),
+    page.getByLabel('Sort by').selectOption('title'),
+  ]);
   await page.getByRole('button', { name: 'Next' }).click();
   await expect(page.getByText('Page 2 of 2')).toBeVisible();
   const catalogUrl = page.url();
