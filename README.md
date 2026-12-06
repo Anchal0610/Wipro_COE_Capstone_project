@@ -24,6 +24,8 @@ Open [SkillBridge](http://localhost:5173). Public registration creates an employ
 
 See [setup](docs/setup-guide.md), [testing](docs/testing-guide.md), [local evaluator demo](docs/local-evaluator-demo.md), [architecture](docs/architecture/system-architecture.md), [API map](docs/api/API.md), [requirement coverage](docs/REQUIREMENTS.md), and [verification and gaps](docs/PROGRESS.md).
 
+For a first Windows run, use the [fresh-clone checklist and troubleshooting guide](docs/setup-guide.md#windows-fresh-clone-rehearsal). The startup summary includes the ready time and service addresses. Use `npm run dev -- --no-build` for repeat starts when the images are already built and current.
+
 ## Operational commands
 
 ```sh

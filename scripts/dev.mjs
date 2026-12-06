@@ -19,23 +19,43 @@ const compose = [
   "-f",
   "docker-compose.dev.yml",
 ];
+const noBuild = process.argv.slice(2).includes("--no-build");
+const startedAt = performance.now();
 const cancellation = new AbortController();
 let interrupted = false;
 
 function run(args, options = {}) {
   return new Promise((resolve, reject) => {
+    const starting = args[0] === "up";
+    let lastError = "";
     const child = spawn("docker", [...compose, ...args], {
       cwd,
-      stdio: "inherit",
+      stdio: starting ? ["inherit", "inherit", "pipe"] : "inherit",
       ...options,
     });
+    child.stderr?.on("data", (chunk) => {
+      process.stderr.write(chunk);
+      lastError = (lastError + chunk).slice(-4000);
+    });
     child.once("error", reject);
-    child.once("exit", (code, signal) => {
-      if (code === 0 || (interrupted && signal)) resolve();
-      else
-        reject(
-          new Error(`Docker Compose ${args[0]} exited with ${signal ?? code}`),
-        );
+    child.once("close", (code, signal) => {
+      if (code === 0 || (interrupted && signal)) {
+        resolve();
+        return;
+      }
+      const hint =
+        /port is already allocated|address already in use|ports are not available/i.test(
+          lastError,
+        )
+          ? " A host port is in use. Check the port in Docker's error, then stop the conflicting app or change its port in .env."
+          : starting && noBuild
+            ? " If the local images are missing or outdated, run npm run dev to build them."
+            : "";
+      reject(
+        new Error(
+          `Docker Compose ${args[0]} exited with ${signal ?? code}.${hint}`,
+        ),
+      );
     });
   });
 }
@@ -43,7 +63,12 @@ function run(args, options = {}) {
 function ensureDockerRunning() {
   try {
     execFileSync("docker", ["info"], { cwd, stdio: "ignore" });
-  } catch {
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      throw new Error(
+        "Docker CLI was not found. Install Docker Desktop and reopen your terminal.",
+      );
+    }
     throw new Error(
       "Docker daemon is not running. Start Docker Desktop (and wait until the engine is Running with Linux containers enabled on Windows), then re-run `npm run dev`.",
     );
@@ -124,10 +149,14 @@ function runningServices() {
 }
 
 function formatServices(services) {
+  const nonHttp = new Set(["postgres", "redis"]);
   return services.map(({ Service, Publishers }) => {
     const ports = (Publishers ?? [])
       .filter((port) => port.PublishedPort)
-      .map((port) => `localhost:${port.PublishedPort}`);
+      .map(
+        ({ PublishedPort }) =>
+          `${nonHttp.has(Service) ? "" : "http://"}localhost:${PublishedPort}`,
+      );
     return `${Service.padEnd(20)} ${ports.join(", ") || "Compose network"}`;
   });
 }
@@ -203,13 +232,33 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 try {
   ensureDockerRunning();
   ensureEnvFile();
-  console.log(chalk.bold.cyan("Building and starting SkillBridge…"));
-  await run(["up", "--build", "--wait", "--wait-timeout", "300"], {
-    signal: cancellation.signal,
-  });
+  console.log(
+    chalk.bold.cyan(
+      noBuild
+        ? "Starting SkillBridge with cached images…"
+        : "Building and starting SkillBridge…",
+    ),
+  );
+  await run(
+    [
+      "up",
+      noBuild ? "--no-build" : "--build",
+      "--wait",
+      "--wait-timeout",
+      "300",
+    ],
+    {
+      signal: cancellation.signal,
+    },
+  );
   console.log(chalk.cyan("Checking API and storage readiness…"));
   const services = runningServices();
   await waitForHttp(services);
+  console.log(
+    chalk.bold.green(
+      `SkillBridge ready in ${((performance.now() - startedAt) / 1000).toFixed(1)} s`,
+    ),
+  );
   await streamLogs(formatServices(services));
 } catch (error) {
   if (!interrupted) {
