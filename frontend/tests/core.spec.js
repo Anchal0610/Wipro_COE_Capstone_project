@@ -26,6 +26,69 @@ test('public catalog supports search and an empty result', async ({ page }) => {
   await page.getByLabel('Search courses').fill(randomUUID());
   await page.getByRole('button', { name: 'Search' }).click();
   await expect(page.getByText('No courses found. Try another search or filter.')).toBeVisible();
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect(page.locator('.course-card').first()).toBeVisible();
+});
+
+test('catalog preserves filters and page across detail navigation and refresh', async ({ page }) => {
+  await page.goto('/courses');
+  await page.locator('.course-card').first().waitFor({ state: 'visible' });
+  await page.getByLabel('Sort by').selectOption('title');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page).toHaveURL(/\/courses\?.*sort=title.*page=1|\/courses\?.*page=1.*sort=title/);
+  await expect(page.getByText('Page 2 of 2', { exact: true })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByLabel('Sort by')).toHaveValue('title');
+  await expect(page.getByText('Page 2 of 2', { exact: true })).toBeVisible();
+
+  await page.locator('.course-card h2 a').first().click();
+  await expect(page.locator('.course-detail h1')).toBeVisible();
+  await page.getByRole('link', { name: '← Course catalog' }).click();
+  await expect(page).toHaveURL(/\/courses\?/);
+  await expect(page.getByLabel('Sort by')).toHaveValue('title');
+  await expect(page.getByText('Page 2 of 2', { exact: true })).toBeVisible();
+});
+
+test('direct protected link redirects to login and returns after sign-in, and sign-out isolates accounts', async ({ page }) => {
+  const firstEmail = `acct-a-${randomUUID()}@example.test`;
+  const secondEmail = `acct-b-${randomUUID()}@example.test`;
+  const password = randomUUID();
+
+  // Register account A
+  await page.goto('/register');
+  await page.getByLabel('First name').fill('Alice');
+  await page.getByLabel('Last name').fill('One');
+  await page.getByLabel('Work email').fill(firstEmail);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page).toHaveURL(/\/employee$/);
+  await expect(page.getByRole('heading', { name: 'Welcome, Alice' })).toBeVisible();
+
+  // Sign out and verify protected route redirects to login and returns after sign-in
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
+  await page.goto('/profile');
+  await expect(page).toHaveURL(/\/login$/);
+  await page.getByLabel('Work email').fill(firstEmail);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(page.getByText(firstEmail)).toBeVisible();
+
+  // Switch to account B and ensure account A's profile/workspace data is cleared
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
+  await page.goto('/register');
+  await page.getByLabel('First name').fill('Bob');
+  await page.getByLabel('Last name').fill('Two');
+  await page.getByLabel('Work email').fill(secondEmail);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome, Bob' })).toBeVisible();
+  await page.goto('/profile');
+  await expect(page.getByText(secondEmail)).toBeVisible();
+  await expect(page.getByText(firstEmail)).toHaveCount(0);
 });
 
 test('admin publishes a course and an employee completes it', async ({ browser, baseURL }) => {
