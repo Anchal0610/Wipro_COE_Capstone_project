@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, existsSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import {
   createInterface,
@@ -57,19 +57,25 @@ function ensureEnvFile() {
     copyFileSync(examplePath, envPath);
     console.log(chalk.yellow("Created .env from .env.example"));
   }
-  const env = { ...process.env };
-  if (existsSync(envPath)) {
-    for (const line of readFileSync(envPath, "utf8").split(/\r?\n/)) {
-      const match = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/.exec(line);
-      if (match && !(match[1] in env)) env[match[1]] = match[2];
-    }
-  }
-  return env;
 }
 
-async function waitForHttp(env) {
-  const frontendPort = env.FRONTEND_PORT || "5173";
-  const s3Port = env.S3_PORT || "9000";
+function publishedPort(services, serviceName, targetPort) {
+  const service = services.find(({ Service }) => Service === serviceName);
+  const port = service?.Publishers?.find(
+    ({ TargetPort, PublishedPort, Protocol }) =>
+      TargetPort === targetPort && PublishedPort > 0 && Protocol === "tcp",
+  );
+  if (!port) {
+    throw new Error(
+      `Docker Compose did not publish ${serviceName} port ${targetPort}/tcp.`,
+    );
+  }
+  return port.PublishedPort;
+}
+
+async function waitForHttp(services) {
+  const frontendPort = publishedPort(services, "frontend", 80);
+  const s3Port = publishedPort(services, "object-storage", 8333);
   const endpoints = ["auth", "courses", "enrollments"].map((route) => [
     `http://127.0.0.1:${frontendPort}/api/${route}/status`,
     200,
@@ -112,9 +118,12 @@ function runningServices() {
       encoding: "utf8",
     },
   ).trim();
-  const services = result.startsWith("[")
+  return result.startsWith("[")
     ? JSON.parse(result)
     : result.split(/\r?\n/).filter(Boolean).map(JSON.parse);
+}
+
+function formatServices(services) {
   return services.map(({ Service, Publishers }) => {
     const ports = (Publishers ?? [])
       .filter((port) => port.PublishedPort)
@@ -193,14 +202,15 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 
 try {
   ensureDockerRunning();
-  const env = ensureEnvFile();
+  ensureEnvFile();
   console.log(chalk.bold.cyan("Building and starting SkillBridge…"));
   await run(["up", "--build", "--wait", "--wait-timeout", "300"], {
     signal: cancellation.signal,
   });
   console.log(chalk.cyan("Checking API and storage readiness…"));
-  await waitForHttp(env);
-  await streamLogs(runningServices());
+  const services = runningServices();
+  await waitForHttp(services);
+  await streamLogs(formatServices(services));
 } catch (error) {
   if (!interrupted) {
     console.error(chalk.red(error.message));
