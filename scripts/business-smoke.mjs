@@ -235,15 +235,85 @@ await request("POST", `/api/courses/${course.id}/reviews`, {
   body: { rating: 5, comment: "Not enrolled" },
   status: 403,
 });
-await request("POST", `/api/courses/${course.id}/reviews`, {
-  token: holder,
-  body: { rating: 5, comment: "Useful training" },
+const coursePath = `/api/courses/${course.id}`;
+const reviewsPath = `${coursePath}/reviews`;
+const searchPath = `/api/courses/search?q=${run}&sort=rating`;
+async function assertRating(rating, reviewCount) {
+  const { data: detail } = await request("GET", coursePath);
+  assert.equal(detail.rating, rating);
+  assert.equal(detail.reviewCount, reviewCount);
+  const { data: catalog } = await request("GET", searchPath);
+  const card = catalog.content.find(({ id }) => id === course.id);
+  assert.equal(card?.rating, rating);
+  assert.equal(card?.reviewCount, reviewCount);
+}
+await assertRating(0, 0);
+const { data: comparison } = await request("POST", "/api/courses", {
+  token: admin,
+  body: { ...input, title: `Comparison course ${run}` },
+  status: 201,
 });
-const { data: reviews } = await request(
-  "GET",
-  `/api/courses/${course.id}/reviews`,
+await request("PATCH", `/api/courses/${comparison.id}/publish`, {
+  token: admin,
+});
+await request("POST", reviewsPath, {
+  token: holder,
+  body: { rating: 3, comment: "Useful training" },
+});
+await assertRating(3, 1);
+
+// Preserve the one-seat race check above, then add a seat for the second reviewer.
+await request("PUT", coursePath, {
+  token: admin,
+  body: { ...input, capacity: 2 },
+});
+await request("POST", "/api/enrollments", {
+  token: other,
+  body: { courseId: course.id },
+  status: 201,
+});
+await request("POST", reviewsPath, {
+  token: other,
+  body: { rating: 5, comment: "Great training" },
+});
+await assertRating(4, 2);
+await request("POST", "/api/enrollments", {
+  token: holder,
+  body: { courseId: comparison.id },
+  status: 201,
+});
+await request("POST", `/api/courses/${comparison.id}/reviews`, {
+  token: holder,
+  body: { rating: 3, comment: "Comparison rating" },
+});
+const { data: beforeEdit } = await request("GET", searchPath);
+assert.deepEqual(
+  beforeEdit.content.map(({ id }) => id),
+  [course.id, comparison.id],
 );
-assert.equal(reviews[0].rating, 5);
+await request("POST", reviewsPath, {
+  token: other,
+  body: { rating: 1, comment: "Review updated" },
+});
+await assertRating(2, 2);
+await request("POST", reviewsPath, {
+  token: other,
+  body: { rating: 6, comment: "Invalid rating" },
+  status: 400,
+});
+await assertRating(2, 2);
+const { data: reviews } = await request("GET", reviewsPath);
+assert.deepEqual(reviews.map(({ rating }) => rating).sort(), [1, 3]);
+const { data: ranked } = await request("GET", searchPath);
+assert.deepEqual(
+  ranked.content.map(({ id }) => id),
+  [comparison.id, course.id],
+);
+const { data: highRated } = await request("GET", `${searchPath}&minRating=3`);
+assert.deepEqual(
+  highRated.content.map(({ id }) => id),
+  [comparison.id],
+);
 const { data: progress } = await request(
   "POST",
   `/api/enrollments/${enrollment.id}/lessons/${lesson.id}/complete`,

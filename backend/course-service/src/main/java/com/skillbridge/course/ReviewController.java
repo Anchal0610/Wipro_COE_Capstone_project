@@ -52,7 +52,13 @@ class ReviewController {
             RETURNING display_name,rating,comment,updated_at
             """).param("id", id).param("user", Long.parseLong(jwt.getSubject())).param("name", jwt.getClaimAsString("name"))
             .param("rating", input.rating()).param("comment", input.comment().strip()).query(Review.class).single();
-        db.sql("UPDATE courses SET rating=(SELECT avg(rating) FROM course_reviews WHERE course_id=:id) WHERE id=:id")
+        db.sql("""
+            UPDATE courses
+            SET (rating, review_count) = (
+                SELECT coalesce(avg(rating), 0), count(*) FROM course_reviews WHERE course_id=:id
+            )
+            WHERE id=:id
+            """)
             .param("id", id).update();
         return review;
     }

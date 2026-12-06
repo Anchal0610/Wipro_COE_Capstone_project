@@ -296,6 +296,24 @@ export function Catalog() {
   );
 }
 
+function CourseRating({ rating, reviewCount }) {
+  if (!reviewCount)
+    return <span className="course-rating">No reviews yet</span>;
+  const average = rating.toFixed(1);
+  const reviews = `${reviewCount} ${reviewCount === 1 ? "review" : "reviews"}`;
+  return (
+    <span
+      className="course-rating"
+      role="img"
+      aria-label={`${average} out of 5 from ${reviews}`}
+    >
+      <span aria-hidden="true">
+        ★ {average} ({reviews})
+      </span>
+    </span>
+  );
+}
+
 const CourseCard = memo(function CourseCard({ course, index, backTo }) {
   const linkState = useMemo(() => ({ backTo }), [backTo]);
   return (
@@ -309,10 +327,15 @@ const CourseCard = memo(function CourseCard({ course, index, backTo }) {
       </h2>
       <p>{course.shortDescription}</p>
       <footer>
-        <span>
-          <Clock3 size={16} /> {course.duration} min
-          {course.rating > 0 ? ` · ${course.rating.toFixed(1)}/5` : ""}
-        </span>
+        <div className="course-card-meta">
+          <span>
+            <Clock3 size={16} /> {course.duration} min
+          </span>
+          <CourseRating
+            rating={course.rating}
+            reviewCount={course.reviewCount}
+          />
+        </div>
         <Link
           to={`/courses/${course.id}`}
           state={linkState}
@@ -394,7 +417,11 @@ export function CourseDetail() {
                 <div className="course-detail-body">
                   <p className="eyebrow">
                     {item.difficulty.toLowerCase()} · {item.duration} min
-                    {item.rating > 0 ? ` · ${item.rating.toFixed(1)}/5` : ""}
+                    {" · "}
+                    <CourseRating
+                      rating={item.rating}
+                      reviewCount={item.reviewCount}
+                    />
                   </p>
                   <h1>{item.title}</h1>
                   <p>{item.shortDescription}</p>
@@ -474,10 +501,12 @@ function Reviews({ id, canReview }) {
   });
   const save = useMutation({
     mutationFn: (input) => api.post(`/courses/${id}/reviews`, input),
-    onSuccess: () => {
-      cache.invalidateQueries({ queryKey: ["reviews", id] });
-      cache.invalidateQueries({ queryKey: ["course", id] });
-      cache.invalidateQueries({ queryKey: ["catalog"] });
+    onSuccess: async () => {
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ["reviews", id] }),
+        cache.invalidateQueries({ queryKey: ["course", id] }),
+        cache.invalidateQueries({ queryKey: ["catalog"] }),
+      ]);
       toast.success("Review saved");
     },
     onError: (error) => toast.error(message(error)),

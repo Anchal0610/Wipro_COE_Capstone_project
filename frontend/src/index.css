@@ -304,6 +304,16 @@ textarea {
   width: 100%;
   justify-content: space-between;
 }
+.course-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.65rem;
+}
+.course-rating {
+  color: #4b625d;
+  font-weight: 650;
+}
 .course-card footer span {
   display: inline-flex;
   gap: 0.4rem;
