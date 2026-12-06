@@ -22,7 +22,7 @@ Open [SkillBridge](http://localhost:5173). Public registration creates an employ
 | Redis | 6379 | Compose network |
 | SeaweedFS S3 API | 9000 | Loopback |
 
-See [setup](docs/setup-guide.md), [testing](docs/testing-guide.md), [architecture](docs/architecture/system-architecture.md), [API map](docs/api/API.md), [requirement coverage](docs/REQUIREMENTS.md), and [verification and gaps](docs/PROGRESS.md).
+See [setup](docs/setup-guide.md), [testing](docs/testing-guide.md), [local evaluator demo](docs/local-evaluator-demo.md), [architecture](docs/architecture/system-architecture.md), [API map](docs/api/API.md), [requirement coverage](docs/REQUIREMENTS.md), and [verification and gaps](docs/PROGRESS.md).
 
 ## Operational commands
 

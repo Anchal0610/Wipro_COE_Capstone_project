@@ -337,12 +337,20 @@ const uploaded = await fetch(`${base}/api/storage/files`, {
   headers: {
     Authorization: `Bearer ${holder}`,
     "Content-Type": "application/pdf",
-    "X-File-Name": "smoke.pdf",
+    "X-File-Name": `smoke-${run}.pdf`,
   },
 });
 assert.equal(uploaded.status, 201, await uploaded.clone().text());
 const { key } = await uploaded.json();
 await request("GET", `/api/storage/files/${key}/metadata`, {
+  token: other,
+  status: 404,
+});
+await request("GET", `/api/storage/files/${key}`, {
+  token: other,
+  status: 404,
+});
+await request("GET", `/api/storage/files/${key}/signed-url`, {
   token: other,
   status: 404,
 });
@@ -408,5 +416,5 @@ if (process.env.VERIFY_NOTIFICATIONS === "true")
     "Passed: notification delivery, durable history, announcements and read ownership.",
   );
 console.log(
-  "Passed: registration, credential rejection, refresh rotation, role restrictions, publishing, search, ownership, concurrent capacity, lesson progression, assessment scoring, certificate ownership and a private S3 file round trip.",
+  "Passed: registration, credential rejection, refresh rotation, role restrictions, publishing, search, ownership, concurrent capacity, lesson progression, assessment scoring, certificate ownership and a private S3 file round trip and cross-account access denial.",
 );
