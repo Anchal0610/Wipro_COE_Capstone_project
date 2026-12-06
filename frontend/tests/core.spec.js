@@ -179,7 +179,11 @@ test('admin publishes a course and an employee completes it', async ({ browser, 
     await employee.getByRole('link', { name: 'Catalog', exact: true }).click();
     await employee.getByLabel('Search courses').fill(title);
     await employee.getByRole('button', { name: 'Search' }).click();
+    const card = employee.locator('article.course-card').filter({ hasText: title });
+    await expect(card.getByText('No reviews yet', { exact: true })).toBeVisible();
     await employee.getByRole('link', { name: title, exact: true }).click();
+    const details = employee.locator('.course-detail');
+    await expect(details.getByText('No reviews yet', { exact: true })).toBeVisible();
     await employee.getByRole('button', { name: 'Enroll in course' }).click();
     if (process.env.VERIFY_NOTIFICATIONS === 'true') {
       await expect(employee.getByText(`You enrolled in ${title}`)).toBeVisible({ timeout: 12_000 });
@@ -195,6 +199,36 @@ test('admin publishes a course and an employee completes it', async ({ browser, 
     expect((await download).suggestedFilename()).toMatch(/^skillbridge-.*\.pdf$/);
     await employee.getByRole('link', { name: 'Verify certificate' }).click();
     await expect(employee.getByText('Verified certificate')).toBeVisible();
+
+    await employee.getByRole('link', { name: 'Catalog', exact: true }).click();
+    await employee.getByLabel('Search courses').fill(title);
+    await employee.getByRole('button', { name: 'Search', exact: true }).click();
+    await employee.getByRole('link', { name: title, exact: true }).click();
+    await employee.locator('select[name=rating]').selectOption('3');
+    await employee.getByLabel('Comment').fill('Useful training');
+    await employee.getByRole('button', { name: 'Save review' }).click();
+    const threeStars = { name: '3.0 out of 5 from 1 review' };
+    await expect(details.getByRole('img', threeStars)).toBeVisible();
+
+    await employee.locator('select[name=rating]').selectOption('5');
+    await employee.getByLabel('Comment').fill('   ');
+    const rejected = employee.waitForResponse((response) =>
+      response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/reviews')
+    );
+    await employee.getByRole('button', { name: 'Save review' }).click();
+    expect((await rejected).status()).toBe(400);
+    await expect(employee.locator('[data-sonner-toast][data-type=error]')).toBeVisible();
+    await expect(details.getByRole('img', threeStars)).toBeVisible();
+
+    await employee.getByRole('link', { name: '← Course catalog' }).click();
+    await expect(employee.getByLabel('Search courses')).toHaveValue(title);
+    await expect(card.getByRole('img', threeStars)).toBeVisible();
+    await employee.setViewportSize({ width: 390, height: 844 });
+    await card.getByRole('img', threeStars).scrollIntoViewIfNeeded();
+    await expect(card.getByRole('img', threeStars)).toBeInViewport({ ratio: 1 });
+    await employee.getByRole('link', { name: title, exact: true }).click();
+    await employee.reload();
+    await expect(details.getByRole('img', threeStars)).toBeVisible();
   } finally {
     await Promise.all([adminContext.close(), employeeContext.close()]);
   }

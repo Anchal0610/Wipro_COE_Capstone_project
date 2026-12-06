@@ -87,7 +87,9 @@ function Header() {
         <nav aria-label="Main navigation">
           <NavLink to="/courses">Catalog</NavLink>
           {user && (
-            <Suspense fallback={<NavLink to="/notifications">Notifications</NavLink>}>
+            <Suspense
+              fallback={<NavLink to="/notifications">Notifications</NavLink>}
+            >
               <UnreadLink />
             </Suspense>
           )}
