@@ -29,7 +29,8 @@ class CatalogController {
         @NotBlank @Size(max=12000) String description, @Positive Long categoryId, @Positive Long prerequisiteId,
         @NotBlank @Size(max=120) String instructorName,
         @NotBlank @Pattern(regexp="BEGINNER|INTERMEDIATE|ADVANCED") String difficulty,
-        @Min(1) @Max(30000) int duration, @Min(1) @Max(100000) int capacity) {}
+        @Min(1) @Max(30000) int duration, @Min(1) @Max(100000) int capacity,
+        @Size(max=500) @Pattern(regexp="^$|^(https?://.+|/[^/].*)$", message="Thumbnail URL must start with / or http(s)://") String thumbnailUrl) {}
     record Category(long id, String name) {}
     record CategoryInput(@NotBlank @Size(max=100) String name) {}
 
@@ -183,6 +184,7 @@ class CatalogController {
         course.difficulty = input.difficulty();
         course.duration = input.duration();
         course.capacity = input.capacity();
+        course.thumbnailUrl = input.thumbnailUrl() == null || input.thumbnailUrl().isBlank() ? null : input.thumbnailUrl().strip();
         course.updatedAt = Instant.now();
     }
 

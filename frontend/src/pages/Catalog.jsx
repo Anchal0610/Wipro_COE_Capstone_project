@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, BookOpen, Clock3, Search } from "lucide-react";
+import { ArrowUpRight, Clock3, Search } from "lucide-react";
 import { toast } from "sonner";
 import { api, message } from "../services/api";
 import { QueryState } from "../components/common/QueryState";
+import { CourseThumbnail } from "../components/courses/CourseThumbnail";
 import { useSession } from "../context/Session";
 
 export const load = (path, params) =>
@@ -127,8 +128,8 @@ export function Catalog() {
           <>
             {page.content.length ? (
               <div className="card-grid">
-                {page.content.map((course) => (
-                  <CourseCard key={course.id} course={course} />
+                {page.content.map((course, index) => (
+                  <CourseCard key={course.id} course={course} index={index} />
                 ))}
               </div>
             ) : (
@@ -164,12 +165,10 @@ export function Catalog() {
   );
 }
 
-function CourseCard({ course }) {
+function CourseCard({ course, index }) {
   return (
     <article className="course-card panel">
-      <div className="course-icon">
-        <BookOpen size={25} />
-      </div>
+      <CourseThumbnail src={course.thumbnailUrl} eager={index < 4} />
       <span className="tag">{course.difficulty.toLowerCase()}</span>
       <h2>
         <Link to={`/courses/${course.id}`}>{course.title}</Link>
@@ -230,43 +229,48 @@ export function CourseDetail() {
             ← Course catalog
           </Link>
           <article className="panel course-detail">
-            <p className="eyebrow">
-              {item.difficulty.toLowerCase()} · {item.duration} min
-            </p>
-            <h1>{item.title}</h1>
-            <p>{item.shortDescription}</p>
-            <p className="muted">Instructor · {item.instructorName}</p>
-            {item.prerequisiteId && (
-              <p>
-                Prerequisite:{" "}
-                <Link to={`/courses/${item.prerequisiteId}`}>
-                  View required course
-                </Link>
-              </p>
-            )}
-            {!user ? (
-              <Link className="button primary" to="/login">
-                Sign in to enroll
-              </Link>
-            ) : (
-              user.role === "EMPLOYEE" &&
-              (enrollment ? (
-                <Link
-                  className="button primary"
-                  to={`/employee/learning/${enrollment.id}`}
-                >
-                  Open course
-                </Link>
-              ) : (
-                <button
-                  className="button primary"
-                  disabled={enroll.isPending || access.isPending}
-                  onClick={() => enroll.mutate()}
-                >
-                  Enroll in course
-                </button>
-              ))
-            )}
+            <div className="course-detail-header">
+              <div className="course-detail-body">
+                <p className="eyebrow">
+                  {item.difficulty.toLowerCase()} · {item.duration} min
+                </p>
+                <h1>{item.title}</h1>
+                <p>{item.shortDescription}</p>
+                <p className="muted">Instructor · {item.instructorName}</p>
+                {item.prerequisiteId && (
+                  <p>
+                    Prerequisite:{" "}
+                    <Link to={`/courses/${item.prerequisiteId}`}>
+                      View required course
+                    </Link>
+                  </p>
+                )}
+                {!user ? (
+                  <Link className="button primary" to="/login">
+                    Sign in to enroll
+                  </Link>
+                ) : (
+                  user.role === "EMPLOYEE" &&
+                  (enrollment ? (
+                    <Link
+                      className="button primary"
+                      to={`/employee/learning/${enrollment.id}`}
+                    >
+                      Open course
+                    </Link>
+                  ) : (
+                    <button
+                      className="button primary"
+                      disabled={enroll.isPending || access.isPending}
+                      onClick={() => enroll.mutate()}
+                    >
+                      Enroll in course
+                    </button>
+                  ))
+                )}
+              </div>
+              <CourseThumbnail src={item.thumbnailUrl} variant="detail" eager />
+            </div>
           </article>
           <section className="panel prose">
             <h2>About this course</h2>

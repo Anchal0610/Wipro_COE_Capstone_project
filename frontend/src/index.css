@@ -85,8 +85,7 @@ p {
   font-weight: 800;
   font-size: 1.2rem;
 }
-.brand span,
-.course-icon {
+.brand span {
   display: grid;
   place-items: center;
   border-radius: 0.65rem;
@@ -213,6 +212,64 @@ textarea {
   align-items: flex-start;
   gap: 0.75rem;
 }
+.course-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 0.65rem;
+  overflow: hidden;
+  background: #e4f0e8;
+  border: 1px solid #d4e4da;
+  flex-shrink: 0;
+}
+.course-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.course-thumb-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  background:
+    radial-gradient(
+      circle at 85% 20%,
+      rgba(43, 148, 115, 0.16),
+      transparent 45%
+    ),
+    radial-gradient(circle at 15% 85%, rgba(9, 91, 71, 0.12), transparent 45%),
+    linear-gradient(135deg, #e5f2e9 0%, #cfe5d7 100%);
+  color: #095b47;
+}
+.course-thumb-badge {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.85rem;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid #bcd8c8;
+  color: #095b47;
+  box-shadow: 0 4px 12px rgba(23, 50, 44, 0.08);
+}
+.course-thumb-wordmark {
+  font-size: 0.75rem;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #17322c;
+  opacity: 0.82;
+}
+.course-detail-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 360px);
+  gap: 1.5rem;
+  align-items: center;
+}
 .course-card p {
   margin: 0 0 auto;
 }
@@ -331,8 +388,12 @@ progress {
   margin-bottom: 0.5rem;
 }
 @media (max-width: 680px) {
-  .hero {
+  .hero,
+  .course-detail-header {
     grid-template-columns: 1fr;
+  }
+  .course-thumb-detail {
+    order: -1;
   }
   .editor-form {
     grid-template-columns: 1fr;
