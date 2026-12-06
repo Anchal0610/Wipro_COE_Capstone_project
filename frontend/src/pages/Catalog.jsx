@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import {
   Link,
   useLocation,
@@ -7,7 +7,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Clock3, Search } from "lucide-react";
+import { ArrowUpRight, Clock3, RotateCcw, Search } from "lucide-react";
 import { toast } from "sonner";
 import { api, message } from "../services/api";
 import { QueryState } from "../components/common/QueryState";
@@ -17,54 +17,124 @@ import { useSession } from "../context/Session";
 export const load = (path, params) =>
   api.get(path, { params }).then((response) => response.data);
 
-const emptyFilters = {
-  q: "",
-  categoryId: "",
-  difficulty: "",
-  minRating: "",
-  maxDuration: "",
-  sort: "newest",
-  page: 0,
-};
+const CATEGORY_STALE_MS = 5 * 60_000;
+const COURSE_STALE_MS = 60_000;
+
+function parseFilters(searchParams) {
+  const rawPage = Number.parseInt(searchParams.get("page") || "0", 10);
+  return {
+    q: searchParams.get("q") || "",
+    categoryId: searchParams.get("categoryId") || "",
+    difficulty: searchParams.get("difficulty") || "",
+    minRating: searchParams.get("minRating") || "",
+    maxDuration: searchParams.get("maxDuration") || "",
+    sort: searchParams.get("sort") || "newest",
+    page: Number.isNaN(rawPage) || rawPage < 0 ? 0 : rawPage,
+  };
+}
+
+function CatalogSkeleton() {
+  return (
+    <div className="card-grid" role="status" aria-live="polite">
+      {Array.from({ length: 6 }, (_, index) => (
+        <div className="panel course-card" key={index}>
+          <div className="skeleton skeleton-thumb" />
+          <div className="skeleton skeleton-tag" />
+          <div className="skeleton skeleton-title" />
+          <div className="skeleton skeleton-line" />
+          <div className="skeleton skeleton-line short" />
+        </div>
+      ))}
+      <span className="sr-only">Loading courses…</span>
+    </div>
+  );
+}
+
+function CourseDetailSkeleton() {
+  return (
+    <div className="panel course-detail" role="status" aria-live="polite">
+      <div className="course-detail-header">
+        <div className="course-detail-body">
+          <div className="skeleton skeleton-tag" />
+          <div className="skeleton skeleton-title" />
+          <div className="skeleton skeleton-line" />
+          <div className="skeleton skeleton-line short" />
+        </div>
+        <div className="skeleton skeleton-thumb" />
+      </div>
+      <span className="sr-only">Loading course details…</span>
+    </div>
+  );
+}
 
 export function Catalog() {
-  const [params, setParams] = useSearchParams();
-  const { search } = useLocation();
-  const filters = Object.fromEntries(
-    Object.entries(emptyFilters).map(([key, fallback]) => [
-      key,
-      params.get(key) ?? fallback,
-    ]),
-  );
-  const pageIndex = Number(filters.page);
-  filters.page =
-    Number.isSafeInteger(pageIndex) && pageIndex >= 0 ? pageIndex : 0;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const cache = useQueryClient();
+
+  const filters = useMemo(() => parseFilters(searchParams), [searchParams]);
   const [keyword, setKeyword] = useState(filters.q);
-  useEffect(() => setKeyword(filters.q), [filters.q]);
+
+  useEffect(() => {
+    setKeyword(filters.q);
+  }, [filters.q]);
+
   const categories = useQuery({
     queryKey: ["categories"],
     queryFn: () => load("/categories"),
+    staleTime: CATEGORY_STALE_MS,
   });
+
   const courses = useQuery({
     queryKey: ["catalog", filters],
-    queryFn: () =>
-      load(
+    staleTime: COURSE_STALE_MS,
+    queryFn: async () => {
+      const page = await load(
         "/courses",
         Object.fromEntries(
           Object.entries(filters).filter(([, value]) => value !== ""),
         ),
-      ),
+      );
+      for (const course of page.content) {
+        cache.setQueryData(["course", String(course.id)], course);
+      }
+      return page;
+    },
   });
+
+  const hasActiveFilters = Boolean(
+    filters.q ||
+    filters.categoryId ||
+    filters.difficulty ||
+    filters.minRating ||
+    filters.maxDuration ||
+    filters.sort !== "newest",
+  );
+
   function update(key, value) {
-    const next = { ...filters, page: 0, [key]: value };
-    setParams(
-      Object.fromEntries(
-        Object.entries(next).filter(
-          ([name, selected]) => selected !== emptyFilters[name],
-        ),
-      ),
-    );
+    const next = new URLSearchParams(searchParams);
+    if (key !== "page") next.delete("page");
+    if (
+      value === "" ||
+      value === null ||
+      value === undefined ||
+      (key === "page" && Number(value) === 0) ||
+      (key === "sort" && value === "newest")
+    ) {
+      next.delete(key);
+    } else {
+      next.set(key, String(value));
+    }
+    setSearchParams(next);
   }
+
+  function resetFilters() {
+    setKeyword("");
+    setSearchParams({});
+  }
+
+  const backTo = `${location.pathname}${location.search}`;
+
   return (
     <section>
       <header className="section-heading">
@@ -145,28 +215,31 @@ export function Catalog() {
             onChange={(event) => update("maxDuration", event.target.value)}
           />
         </label>
-        <div className="actions">
+        <div className="actions filter-actions">
           <button className="button primary">
             <Search size={17} /> Search
           </button>
-          <button
-            type="button"
-            className="button"
-            onClick={() => {
-              setKeyword("");
-              setParams({});
-            }}
-          >
-            Reset filters
-          </button>
+          {hasActiveFilters && (
+            <button type="button" className="button" onClick={resetFilters}>
+              <RotateCcw size={15} /> Reset
+            </button>
+          )}
         </div>
       </form>
-      <QueryState query={courses}>
+      <QueryState
+        query={courses}
+        loading={<CatalogSkeleton />}
+        errorTitle="Could not load the course catalog"
+      >
         {(page) => (
           <>
-            <p className="catalog-result-count" aria-live="polite">
-              {page.totalElements}{" "}
-              {page.totalElements === 1 ? "course" : "courses"}
+            <p className="results-summary" aria-live="polite">
+              {page.totalElements === 1
+                ? "1 course available"
+                : `${page.totalElements} courses available`}
+              {page.totalPages > 1
+                ? ` · Page ${page.number + 1} of ${page.totalPages}`
+                : ""}
             </p>
             {page.content.length ? (
               <div className="card-grid">
@@ -175,18 +248,28 @@ export function Catalog() {
                     key={course.id}
                     course={course}
                     index={index}
-                    catalogSearch={search}
+                    backTo={backTo}
                   />
                 ))}
               </div>
             ) : (
-              <p className="panel">
-                No courses found. Try another search or filter.
-              </p>
+              <div className="panel empty-panel">
+                <p>No courses found. Try another search or filter.</p>
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={resetFilters}
+                  >
+                    <RotateCcw size={15} /> Reset filters
+                  </button>
+                )}
+              </div>
             )}
             {page.totalPages > 1 && (
               <nav className="pagination" aria-label="Catalog pages">
                 <button
+                  type="button"
                   className="button"
                   disabled={page.first}
                   onClick={() => update("page", filters.page - 1)}
@@ -197,6 +280,7 @@ export function Catalog() {
                   Page {page.number + 1} of {page.totalPages}
                 </span>
                 <button
+                  type="button"
                   className="button"
                   disabled={page.last}
                   onClick={() => update("page", filters.page + 1)}
@@ -212,15 +296,14 @@ export function Catalog() {
   );
 }
 
-function CourseCard({ course, index, catalogSearch }) {
-  const detailPath = `/courses/${course.id}`;
-  const detailState = { catalogSearch };
+const CourseCard = memo(function CourseCard({ course, index, backTo }) {
+  const linkState = useMemo(() => ({ backTo }), [backTo]);
   return (
     <article className="course-card panel">
       <CourseThumbnail src={course.thumbnailUrl} eager={index < 4} />
       <span className="tag">{course.difficulty.toLowerCase()}</span>
       <h2>
-        <Link to={detailPath} state={detailState}>
+        <Link to={`/courses/${course.id}`} state={linkState}>
           {course.title}
         </Link>
       </h2>
@@ -231,8 +314,8 @@ function CourseCard({ course, index, catalogSearch }) {
           {course.rating > 0 ? ` · ${course.rating.toFixed(1)}/5` : ""}
         </span>
         <Link
-          to={detailPath}
-          state={detailState}
+          to={`/courses/${course.id}`}
+          state={linkState}
           aria-label={`View ${course.title}`}
         >
           <ArrowUpRight size={20} />
@@ -240,21 +323,29 @@ function CourseCard({ course, index, catalogSearch }) {
       </footer>
     </article>
   );
-}
+});
 
 export function CourseDetail() {
   const { id } = useParams();
-  const { state } = useLocation();
-  const catalogSearch = state?.catalogSearch;
+  const location = useLocation();
   const { user } = useSession();
   const navigate = useNavigate();
   const cache = useQueryClient();
+
+  const rawBack = location.state?.backTo;
+  const backTo =
+    typeof rawBack === "string" && rawBack.startsWith("/courses")
+      ? rawBack
+      : "/courses";
+
   const course = useQuery({
     queryKey: ["course", id],
+    staleTime: COURSE_STALE_MS,
     queryFn: () => load(`/courses/${id}`),
   });
+  const enrollmentsKey = ["enrollments", user?.id];
   const access = useQuery({
-    queryKey: ["enrollments"],
+    queryKey: enrollmentsKey,
     enabled: user?.role === "EMPLOYEE",
     queryFn: () => load("/enrollments/me"),
   });
@@ -264,7 +355,7 @@ export function CourseDetail() {
   const enroll = useMutation({
     mutationFn: () => api.post("/enrollments", { courseId: Number(id) }),
     onSuccess: ({ data }) => {
-      cache.invalidateQueries({ queryKey: ["enrollments"] });
+      cache.invalidateQueries({ queryKey: enrollmentsKey });
       toast.success("You are enrolled");
       navigate(`/employee/learning/${data.id}`);
     },
@@ -278,71 +369,100 @@ export function CourseDetail() {
         ),
       ),
   });
+
+  const actionLabel =
+    enrollment?.status === "COMPLETED"
+      ? "Review course"
+      : enrollment?.progress > 0
+        ? "Continue learning"
+        : "Start learning";
+
   return (
-    <QueryState query={course}>
-      {(item) => (
-        <section>
-          <Link
-            className="back"
-            to={{ pathname: "/courses", search: catalogSearch }}
-          >
-            ← Course catalog
-          </Link>
-          <article className="panel course-detail">
-            <div className="course-detail-header">
-              <div className="course-detail-body">
-                <p className="eyebrow">
-                  {item.difficulty.toLowerCase()} · {item.duration} min
-                </p>
-                <h1>{item.title}</h1>
-                <p>{item.shortDescription}</p>
-                <p className="muted">Instructor · {item.instructorName}</p>
-                {item.prerequisiteId && (
-                  <p>
-                    Prerequisite:{" "}
-                    <Link
-                      to={`/courses/${item.prerequisiteId}`}
-                      state={{ catalogSearch }}
-                    >
-                      View required course
-                    </Link>
+    <section>
+      <Link className="back" to={backTo}>
+        ← Course catalog
+      </Link>
+      <QueryState
+        query={course}
+        loading={<CourseDetailSkeleton />}
+        errorTitle="Could not load course details"
+      >
+        {(item) => (
+          <>
+            <article className="panel course-detail">
+              <div className="course-detail-header">
+                <div className="course-detail-body">
+                  <p className="eyebrow">
+                    {item.difficulty.toLowerCase()} · {item.duration} min
+                    {item.rating > 0 ? ` · ${item.rating.toFixed(1)}/5` : ""}
                   </p>
-                )}
-                {!user ? (
-                  <Link className="button primary" to="/login">
-                    Sign in to enroll
-                  </Link>
-                ) : (
-                  user.role === "EMPLOYEE" &&
-                  (enrollment ? (
+                  <h1>{item.title}</h1>
+                  <p>{item.shortDescription}</p>
+                  <p className="muted">Instructor · {item.instructorName}</p>
+                  {item.prerequisiteId && (
+                    <p>
+                      Prerequisite:{" "}
+                      <Link
+                        to={`/courses/${item.prerequisiteId}`}
+                        state={{ backTo }}
+                      >
+                        View required course
+                      </Link>
+                    </p>
+                  )}
+                  {enrollment && (
+                    <p className="enrollment-meta">
+                      <span className="tag">
+                        {enrollment.status.toLowerCase().replace("_", " ")} ·{" "}
+                        {enrollment.progress}%
+                      </span>
+                    </p>
+                  )}
+                  {!user ? (
                     <Link
                       className="button primary"
-                      to={`/employee/learning/${enrollment.id}`}
+                      to="/login"
+                      state={{ from: `${location.pathname}${location.search}` }}
                     >
-                      Open course
+                      Sign in to enroll
                     </Link>
                   ) : (
-                    <button
-                      className="button primary"
-                      disabled={enroll.isPending || access.isPending}
-                      onClick={() => enroll.mutate()}
-                    >
-                      Enroll in course
-                    </button>
-                  ))
-                )}
+                    user.role === "EMPLOYEE" &&
+                    (enrollment ? (
+                      <Link
+                        className="button primary"
+                        to={`/employee/learning/${enrollment.id}`}
+                      >
+                        {actionLabel}
+                      </Link>
+                    ) : (
+                      <button
+                        type="button"
+                        className="button primary"
+                        disabled={enroll.isPending || access.isPending}
+                        onClick={() => enroll.mutate()}
+                      >
+                        Enroll in course
+                      </button>
+                    ))
+                  )}
+                </div>
+                <CourseThumbnail
+                  src={item.thumbnailUrl}
+                  variant="detail"
+                  eager
+                />
               </div>
-              <CourseThumbnail src={item.thumbnailUrl} variant="detail" eager />
-            </div>
-          </article>
-          <section className="panel prose">
-            <h2>About this course</h2>
-            <p>{item.description}</p>
-          </section>
-          <Reviews id={id} canReview={Boolean(enrollment)} />
-        </section>
-      )}
-    </QueryState>
+            </article>
+            <section className="panel prose">
+              <h2>About this course</h2>
+              <p>{item.description}</p>
+            </section>
+            <Reviews id={id} canReview={Boolean(enrollment)} />
+          </>
+        )}
+      </QueryState>
+    </section>
   );
 }
 
@@ -356,6 +476,7 @@ function Reviews({ id, canReview }) {
     mutationFn: (input) => api.post(`/courses/${id}/reviews`, input),
     onSuccess: () => {
       cache.invalidateQueries({ queryKey: ["reviews", id] });
+      cache.invalidateQueries({ queryKey: ["course", id] });
       cache.invalidateQueries({ queryKey: ["catalog"] });
       toast.success("Review saved");
     },
@@ -393,7 +514,7 @@ function Reviews({ id, canReview }) {
           </button>
         </form>
       )}
-      <QueryState query={reviews}>
+      <QueryState query={reviews} errorTitle="Could not load course reviews">
         {(items) =>
           items.length ? (
             <ul>

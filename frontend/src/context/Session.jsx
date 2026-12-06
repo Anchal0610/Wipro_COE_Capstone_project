@@ -7,12 +7,14 @@ const SessionContext = createContext(null);
 export function SessionProvider({ children }) {
   const [session, setSession] = useState({ loading: true, user: null });
   const cache = useQueryClient();
+
   useEffect(() => {
     let current = true;
     const clear = () => {
       setAccessToken(undefined);
-      if (current) setSession({ loading: false, user: null });
+      cache.cancelQueries();
       cache.clear();
+      if (current) setSession({ loading: false, user: null });
     };
     window.addEventListener("skillbridge:session-expired", clear);
     refreshSession()
@@ -27,21 +29,29 @@ export function SessionProvider({ children }) {
       window.removeEventListener("skillbridge:session-expired", clear);
     };
   }, [cache]);
+
   async function signIn(credentials) {
     const { data } = await api.post("/auth/login", credentials);
+    await cache.cancelQueries();
     cache.clear();
     setAccessToken(data.accessToken);
     setSession({ loading: false, user: data.user });
     return data.user;
   }
+
   async function signOut() {
-    await api.post("/auth/logout", null, {
-      headers: { "X-SkillBridge-Session": "1" },
-    });
-    setAccessToken(undefined);
-    setSession({ loading: false, user: null });
-    cache.clear();
+    try {
+      await api.post("/auth/logout", null, {
+        headers: { "X-SkillBridge-Session": "1" },
+      });
+    } finally {
+      setAccessToken(undefined);
+      await cache.cancelQueries();
+      setSession({ loading: false, user: null });
+      cache.clear();
+    }
   }
+
   return (
     <SessionContext.Provider value={{ ...session, signIn, signOut }}>
       {children}

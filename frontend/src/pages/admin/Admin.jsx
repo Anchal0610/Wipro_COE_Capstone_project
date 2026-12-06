@@ -10,8 +10,12 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { QueryState } from "../../components/common/QueryState";
+import { useSession } from "../../context/Session";
 import { api, message } from "../../services/api";
 import { load } from "../Catalog";
+
+const CATEGORY_STALE_MS = 5 * 60_000;
+const COURSE_STALE_MS = 60_000;
 
 const EnrollmentChart = lazy(() => import("./EnrollmentChart"));
 
@@ -44,28 +48,65 @@ export function Admin() {
   );
 }
 
+function TableSkeleton({ rows = 5 }) {
+  return (
+    <div className="panel" role="status" aria-live="polite">
+      {Array.from({ length: rows }, (_, i) => (
+        <div className="skeleton skeleton-line" key={i} />
+      ))}
+      <span className="sr-only">Loading table…</span>
+    </div>
+  );
+}
+
 function ManageCourses() {
+  const { user } = useSession();
+  const cache = useQueryClient();
   const [page, setPage] = useState(0);
-  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
   const [keyword, setKeyword] = useState("");
-  const [status, setStatus] = useState("");
+  const [search, setSearch] = useState("");
   const courses = useQuery({
-    queryKey: ["manage-courses", page, search, status],
-    queryFn: () =>
-      load("/courses", {
+    queryKey: ["manage-courses", user?.id, page, search, statusFilter],
+    enabled: Boolean(user?.id),
+    queryFn: async () => {
+      const result = await load("/courses", {
         manage: true,
         page,
         q: search,
-        status: status || undefined,
-      }),
+        status: statusFilter === "ALL" ? undefined : statusFilter,
+      });
+      for (const course of result.content) {
+        cache.setQueryData(["course", String(course.id)], course);
+      }
+      return result;
+    },
   });
   return (
     <>
       <div className="split">
         <h2>Manage courses</h2>
-        <Link className="button primary" to="courses/new">
-          New course
-        </Link>
+        <div className="actions">
+          <label className="inline-filter">
+            <span className="sr-only">Filter by status</span>
+            <select
+              aria-label="Filter by status"
+              value={statusFilter}
+              onChange={(event) => {
+                setPage(0);
+                setStatusFilter(event.target.value);
+              }}
+            >
+              <option value="ALL">All statuses</option>
+              <option value="PUBLISHED">Published</option>
+              <option value="DRAFT">Draft</option>
+              <option value="ARCHIVED">Archived</option>
+            </select>
+          </label>
+          <Link className="button primary" to="courses/new">
+            New course
+          </Link>
+        </div>
       </div>
       <form
         className="filters panel"
@@ -83,84 +124,99 @@ function ManageCourses() {
             maxLength={120}
           />
         </label>
-        <label>
-          Status
-          <select
-            value={status}
-            onChange={(event) => {
-              setPage(0);
-              setStatus(event.target.value);
-            }}
-          >
-            <option value="">All statuses</option>
-            <option value="DRAFT">Draft</option>
-            <option value="PUBLISHED">Published</option>
-            <option value="ARCHIVED">Archived</option>
-          </select>
-        </label>
         <button className="button">Search</button>
       </form>
-      <QueryState query={courses}>
-        {(result) => (
-          <>
-            <div className="panel table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Course</th>
-                    <th>Status</th>
-                    <th>Capacity</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.content.map((course) => (
-                    <tr key={course.id}>
-                      <td>{course.title}</td>
-                      <td>
-                        <span className="tag">
-                          {course.status.toLowerCase()}
-                        </span>
-                      </td>
-                      <td>{course.capacity}</td>
-                      <td>
-                        <Link to={`courses/${course.id}`}>Edit</Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {!result.content.length && (
-                <p>
-                  {search || status
-                    ? "No courses match your filters."
-                    : "No courses yet. Create one to get started."}
-                </p>
-              )}
-            </div>
-            {result.totalPages > 1 && (
-              <div className="pagination">
-                <button
-                  className="button"
-                  disabled={result.first}
-                  onClick={() => setPage(page - 1)}
-                >
-                  Previous
-                </button>
-                <span>
-                  Page {result.number + 1} of {result.totalPages}
-                </span>
-                <button
-                  className="button"
-                  disabled={result.last}
-                  onClick={() => setPage(page + 1)}
-                >
-                  Next
-                </button>
+      <QueryState
+        query={courses}
+        loading={<TableSkeleton />}
+        errorTitle="Could not load courses"
+      >
+        {(result) => {
+          const rows = result.content;
+          const filtered = Boolean(search) || statusFilter !== "ALL";
+          return (
+            <>
+              <div className="panel table-wrap">
+                {rows.length ? (
+                  <table>
+                    <caption className="sr-only">Managed courses</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Course</th>
+                        <th scope="col">Difficulty</th>
+                        <th scope="col">Duration</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Capacity</th>
+                        <th scope="col">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((course) => (
+                        <tr key={course.id}>
+                          <td>
+                            <strong>{course.title}</strong>
+                          </td>
+                          <td>{course.difficulty.toLowerCase()}</td>
+                          <td>{course.duration} min</td>
+                          <td>
+                            <span className="tag">
+                              {course.status.toLowerCase()}
+                            </span>
+                          </td>
+                          <td>{course.capacity}</td>
+                          <td>
+                            <div className="actions">
+                              <Link to={`courses/${course.id}`}>Edit</Link>
+                              {course.status === "PUBLISHED" && (
+                                <Link to={`/courses/${course.id}`}>View</Link>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <div className="empty-panel">
+                    <p>
+                      {filtered
+                        ? "No courses match your filters."
+                        : "No courses yet. Create one to get started."}
+                    </p>
+                    {!filtered && (
+                      <Link className="button primary" to="courses/new">
+                        New course
+                      </Link>
+                    )}
+                  </div>
+                )}
               </div>
-            )}
-          </>
-        )}
+              {result.totalPages > 1 && (
+                <nav className="pagination" aria-label="Managed course pages">
+                  <button
+                    type="button"
+                    className="button"
+                    disabled={result.first}
+                    onClick={() => setPage(page - 1)}
+                  >
+                    Previous
+                  </button>
+                  <span>
+                    Page {result.number + 1} of {result.totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    className="button"
+                    disabled={result.last}
+                    onClick={() => setPage(page + 1)}
+                  >
+                    Next
+                  </button>
+                </nav>
+              )}
+            </>
+          );
+        }}
       </QueryState>
     </>
   );
@@ -170,24 +226,31 @@ function EditCourse() {
   const { id } = useParams();
   const course = useQuery({
     queryKey: ["course", id],
+    staleTime: COURSE_STALE_MS,
     queryFn: () => load(`/courses/${id}`),
   });
   return (
-    <QueryState query={course}>
-      {(item) => (
-        <>
-          <CourseEditor course={item} />
-          <ContentEditor course={item} />
-          {item.status === "DRAFT" && <AssessmentEditor course={item} />}
-        </>
-      )}
-    </QueryState>
+    <>
+      <Link className="back" to="/admin">
+        ← Manage courses
+      </Link>
+      <QueryState query={course} errorTitle="Could not load course">
+        {(item) => (
+          <>
+            <CourseEditor course={item} />
+            <ContentEditor course={item} />
+            {item.status === "DRAFT" && <AssessmentEditor course={item} />}
+          </>
+        )}
+      </QueryState>
+    </>
   );
 }
 
 function CourseEditor({ course }) {
   const categories = useQuery({
     queryKey: ["categories"],
+    staleTime: CATEGORY_STALE_MS,
     queryFn: () => load("/categories"),
   });
   const navigate = useNavigate();
@@ -204,6 +267,7 @@ function CourseEditor({ course }) {
       cache.invalidateQueries({ queryKey: ["manage-courses"] });
       cache.invalidateQueries({ queryKey: ["catalog"] });
       if (action === "delete") {
+        cache.removeQueries({ queryKey: ["course", String(course.id)] });
         toast.success("Draft deleted");
         navigate("/admin");
       } else {
@@ -224,6 +288,11 @@ function CourseEditor({ course }) {
   }
   return (
     <div className="panel editor">
+      {!course && (
+        <Link className="back" to="/admin">
+          ← Manage courses
+        </Link>
+      )}
       <div className="split">
         <h2>{course ? "Edit course" : "New course"}</h2>
         {course && <span className="tag">{course.status.toLowerCase()}</span>}
@@ -559,16 +628,19 @@ function AssessmentEditor({ course }) {
 }
 
 function ManageUsers() {
+  const { user } = useSession();
   const cache = useQueryClient();
   const [page, setPage] = useState(0);
+  const usersKey = ["users", user?.id, page];
   const users = useQuery({
-    queryKey: ["users", page],
+    queryKey: usersKey,
+    enabled: Boolean(user?.id),
     queryFn: () => load("/users", { page }),
   });
   const update = useMutation({
-    mutationFn: (user) =>
-      api.patch(`/users/${user.id}/status`, { active: !user.active }),
-    onSuccess: () => cache.invalidateQueries({ queryKey: ["users"] }),
+    mutationFn: (target) =>
+      api.patch(`/users/${target.id}/status`, { active: !target.active }),
+    onSuccess: () => cache.invalidateQueries({ queryKey: ["users", user?.id] }),
     onError: (error) => toast.error(message(error)),
   });
   return (
@@ -638,6 +710,7 @@ function ManageCategories() {
   const cache = useQueryClient();
   const categories = useQuery({
     queryKey: ["categories"],
+    staleTime: CATEGORY_STALE_MS,
     queryFn: () => load("/categories"),
   });
   const save = useMutation({
@@ -720,9 +793,11 @@ function ManageCategories() {
 }
 
 function ManageEnrollments() {
+  const { user } = useSession();
   const [page, setPage] = useState(0);
   const rows = useQuery({
-    queryKey: ["admin-enrollments", page],
+    queryKey: ["admin-enrollments", user?.id, page],
+    enabled: Boolean(user?.id),
     queryFn: () => load("/enrollments", { page }),
   });
   return (
@@ -785,16 +860,19 @@ function ManageEnrollments() {
 }
 
 function Announcements() {
+  const { user } = useSession();
   const cache = useQueryClient();
+  const announcementsKey = ["announcements", user?.id];
   const list = useQuery({
-    queryKey: ["announcements"],
+    queryKey: announcementsKey,
+    enabled: Boolean(user?.id),
     queryFn: () => load("/notifications/announcements"),
   });
   const publish = useMutation({
     mutationFn: (text) =>
       api.post("/notifications/announcements", { message: text }),
     onSuccess: ({ data }) => {
-      cache.invalidateQueries({ queryKey: ["announcements"] });
+      cache.invalidateQueries({ queryKey: announcementsKey });
       toast.success(
         `Announcement delivered to ${data.recipientCount} employees`,
       );

@@ -1,17 +1,46 @@
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, GraduationCap } from "lucide-react";
+import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { api, message } from "../../services/api";
 import { QueryState } from "../../components/common/QueryState";
+import { CourseThumbnail } from "../../components/courses/CourseThumbnail";
 import { load } from "../Catalog";
 import { Assessment } from "./Extras";
 import { useSession } from "../../context/Session";
 
+const COURSE_STALE_MS = 60_000;
+
+function EnrollmentsSkeleton() {
+  return (
+    <div role="status" aria-live="polite">
+      <div className="stat-grid">
+        {Array.from({ length: 3 }, (_, i) => (
+          <div className="panel stat" key={i}>
+            <div className="skeleton skeleton-line short" />
+            <div className="skeleton skeleton-title" />
+          </div>
+        ))}
+      </div>
+      <div className="card-grid">
+        {Array.from({ length: 3 }, (_, i) => (
+          <div className="panel course-card" key={i}>
+            <div className="skeleton skeleton-thumb" />
+            <div className="skeleton skeleton-title" />
+            <div className="skeleton skeleton-line" />
+          </div>
+        ))}
+      </div>
+      <span className="sr-only">Loading your enrollments…</span>
+    </div>
+  );
+}
+
 export function Employee() {
   const { user } = useSession();
   const query = useQuery({
-    queryKey: ["enrollments"],
+    queryKey: ["enrollments", user?.id],
+    enabled: Boolean(user?.id),
     queryFn: () => load("/enrollments/me"),
   });
   return (
@@ -21,7 +50,11 @@ export function Employee() {
         <h1>Welcome, {user.firstName}</h1>
         <p>Pick up where you left off or find your next course.</p>
       </header>
-      <QueryState query={query}>
+      <QueryState
+        query={query}
+        loading={<EnrollmentsSkeleton />}
+        errorTitle="Could not load your enrollments"
+      >
         {(all) => {
           const active = all.filter((item) => item.status !== "CANCELLED");
           const continuing =
@@ -65,15 +98,19 @@ export function Employee() {
               </div>
               {active.length ? (
                 <div className="card-grid">
-                  {active.map((item) => (
-                    <EnrollmentCard key={item.id} enrollment={item} />
+                  {active.map((item, index) => (
+                    <EnrollmentCard
+                      key={item.id}
+                      enrollment={item}
+                      index={index}
+                    />
                   ))}
                 </div>
               ) : (
-                <div className="panel">
+                <div className="panel empty-panel">
                   <p>Your enrolled courses will appear here.</p>
-                  <Link to="/courses" className="button primary">
-                    Browse courses
+                  <Link className="button primary" to="/courses">
+                    Browse catalog
                   </Link>
                 </div>
               )}
@@ -85,50 +122,82 @@ export function Employee() {
   );
 }
 
-function EnrollmentCard({ enrollment, featured = false }) {
+function EnrollmentCard({ enrollment, index, featured = false }) {
   const course = useQuery({
     queryKey: ["course", String(enrollment.courseId)],
+    staleTime: COURSE_STALE_MS,
     queryFn: () => load(`/courses/${enrollment.courseId}`),
   });
+
+  const actionLabel =
+    enrollment.status === "COMPLETED"
+      ? "Review course"
+      : enrollment.progress > 0
+        ? "Continue learning"
+        : "Start learning";
+
   return (
     <article
       className={
         featured ? "panel course-card continue-card" : "panel course-card"
       }
     >
-      {featured ? (
-        <p className="eyebrow">Pick up where you left off</p>
-      ) : (
-        <GraduationCap size={24} />
+      {featured && <p className="eyebrow">Pick up where you left off</p>}
+      <CourseThumbnail
+        src={course.data?.thumbnailUrl}
+        eager={featured || index < 4}
+      />
+      <span className="tag">
+        {enrollment.status.toLowerCase().replace("_", " ")}
+      </span>
+      <h2>
+        {course.isPending ? (
+          <span className="muted">Loading course…</span>
+        ) : (
+          course.data?.title || `Course #${enrollment.courseId}`
+        )}
+      </h2>
+      {course.isError && (
+        <p className="muted">
+          Course details are not listed in the public catalog.
+        </p>
       )}
-      <h2>{course.data?.title || `Course #${enrollment.courseId}`}</h2>
       <progress
         max="100"
         value={enrollment.progress}
         aria-label="Course progress"
       />
       <p>{enrollment.progress}% complete</p>
-      <Link
-        className={featured ? "button primary" : "button"}
-        to={`/employee/learning/${enrollment.id}`}
-      >
-        {featured ? "Continue learning" : "Open course"}
-      </Link>
+      <footer>
+        <span>{enrollment.progress}%</span>
+        <Link
+          className="button primary"
+          to={`/employee/learning/${enrollment.id}`}
+        >
+          {featured ? "Resume course" : actionLabel}
+        </Link>
+      </footer>
     </article>
   );
 }
 
 export function Learning() {
   const { id } = useParams();
+  const { user } = useSession();
   const cache = useQueryClient();
+  const progressKey = ["progress", user?.id, id];
+  const enrollmentsKey = ["enrollments", user?.id];
+
   const progress = useQuery({
-    queryKey: ["progress", id],
+    queryKey: progressKey,
+    enabled: Boolean(user?.id),
     queryFn: () => load(`/enrollments/${id}/progress`),
   });
   const courseId = progress.data?.enrollment.courseId;
   const course = useQuery({
     queryKey: ["course", String(courseId)],
     enabled: Boolean(courseId),
+    staleTime: COURSE_STALE_MS,
     queryFn: () => load(`/courses/${courseId}`),
   });
   const modules = useQuery({
@@ -140,79 +209,91 @@ export function Learning() {
     mutationFn: (lesson) =>
       api.post(`/enrollments/${id}/lessons/${lesson}/complete`),
     onSuccess: ({ data }) => {
-      cache.setQueryData(["progress", id], data);
-      cache.invalidateQueries({ queryKey: ["enrollments"] });
+      cache.setQueryData(progressKey, data);
+      cache.invalidateQueries({ queryKey: enrollmentsKey });
       toast.success("Progress saved");
     },
     onError: (error) => toast.error(message(error)),
   });
   return (
-    <QueryState query={progress}>
-      {(data) => (
-        <section>
-          <Link className="back" to="/employee">
-            ← My learning
-          </Link>
-          <header className="section-heading">
-            <p className="eyebrow">Course workspace</p>
-            <h1>{course.data?.title || "Learning content"}</h1>
-            <progress
-              max="100"
-              value={data.enrollment.progress}
-              aria-label="Course progress"
+    <section>
+      <Link className="back" to="/employee">
+        ← My learning
+      </Link>
+      <QueryState
+        query={progress}
+        errorTitle="Could not load learning workspace"
+      >
+        {(data) => (
+          <>
+            <header className="section-heading">
+              <p className="eyebrow">Course workspace</p>
+              <h1>
+                {course.data?.title ||
+                  (course.isPending ? "Loading course…" : "Learning content")}
+              </h1>
+              <progress
+                max="100"
+                value={data.enrollment.progress}
+                aria-label="Course progress"
+              />
+              <p>{data.enrollment.progress}% complete</p>
+            </header>
+            <QueryState
+              query={modules}
+              errorTitle="Could not load course lessons"
+            >
+              {(items) =>
+                items.length ? (
+                  items.map((module) => (
+                    <article className="panel module" key={module.id}>
+                      <h2>{module.title}</h2>
+                      {module.lessons.map((lesson) => (
+                        <details key={lesson.id}>
+                          <summary>
+                            {lesson.title}{" "}
+                            {data.completedLessons.includes(lesson.id) && (
+                              <Check size={16} aria-label="Completed" />
+                            )}
+                          </summary>
+                          <p className="lesson-text">{lesson.content}</p>
+                          <button
+                            type="button"
+                            className="button"
+                            onClick={() => complete.mutate(lesson.id)}
+                            disabled={
+                              complete.isPending ||
+                              data.completedLessons.includes(lesson.id)
+                            }
+                          >
+                            {data.completedLessons.includes(lesson.id)
+                              ? "Completed"
+                              : "Mark complete"}
+                          </button>
+                        </details>
+                      ))}
+                    </article>
+                  ))
+                ) : (
+                  <p className="panel">
+                    The instructor hasn’t added lessons yet.
+                  </p>
+                )
+              }
+            </QueryState>
+            <Assessment
+              courseId={courseId}
+              enrollmentId={id}
+              ready={data.enrollment.progress === 100}
             />
-            <p>{data.enrollment.progress}% complete</p>
-          </header>
-          <QueryState query={modules}>
-            {(items) =>
-              items.length ? (
-                items.map((module) => (
-                  <article className="panel module" key={module.id}>
-                    <h2>{module.title}</h2>
-                    {module.lessons.map((lesson) => (
-                      <details key={lesson.id}>
-                        <summary>
-                          {lesson.title}{" "}
-                          {data.completedLessons.includes(lesson.id) && (
-                            <Check size={16} aria-label="Completed" />
-                          )}
-                        </summary>
-                        <p className="lesson-text">{lesson.content}</p>
-                        <button
-                          className="button"
-                          onClick={() => complete.mutate(lesson.id)}
-                          disabled={
-                            complete.isPending ||
-                            data.completedLessons.includes(lesson.id)
-                          }
-                        >
-                          {data.completedLessons.includes(lesson.id)
-                            ? "Completed"
-                            : "Mark complete"}
-                        </button>
-                      </details>
-                    ))}
-                  </article>
-                ))
-              ) : (
-                <p className="panel">
-                  The instructor hasn’t added lessons yet.
-                </p>
-              )
-            }
-          </QueryState>
-          <Assessment
-            courseId={courseId}
-            enrollmentId={id}
-            ready={data.enrollment.progress === 100}
-          />
-          {data.enrollment.status === "COMPLETED" && (
-            <Link className="button primary" to="/employee/certificates">
-              View certificates
-            </Link>
-          )}
-        </section>
-      )}
-    </QueryState>
+            {data.enrollment.status === "COMPLETED" && (
+              <Link className="button primary" to="/employee/certificates">
+                View certificates
+              </Link>
+            )}
+          </>
+        )}
+      </QueryState>
+    </section>
   );
 }

@@ -8,11 +8,14 @@ import {
   YAxis,
 } from "recharts";
 import { QueryState } from "../../components/common/QueryState";
+import { useSession } from "../../context/Session";
 import { load } from "../Catalog";
 
 export default function EnrollmentChart() {
+  const { user } = useSession();
   const summary = useQuery({
-    queryKey: ["enrollment-summary"],
+    queryKey: ["enrollment-summary", user?.id],
+    enabled: Boolean(user?.id),
     queryFn: () => load("/enrollments/summary"),
   });
   return (

@@ -23,7 +23,7 @@ export function NotificationsConnection() {
       auth: (callback) => callback({ token: currentAccessToken() }),
     });
     socket.on("notification:new", (item) => {
-      cache.invalidateQueries({ queryKey: ["notifications"] });
+      cache.invalidateQueries({ queryKey: ["notifications", user.id] });
       toast.info(item.message);
     });
     socket.on("disconnect", (reason) => {
@@ -38,8 +38,10 @@ export function NotificationsConnection() {
 }
 
 export function UnreadLink() {
+  const { user } = useSession();
   const query = useQuery({
-    queryKey: ["notifications"],
+    queryKey: ["notifications", user?.id],
+    enabled: Boolean(user?.id),
     queryFn: () => load("/notifications"),
     refetchInterval: 30_000,
   });
@@ -51,15 +53,18 @@ export function UnreadLink() {
 }
 
 export function Notifications() {
+  const { user } = useSession();
   const cache = useQueryClient();
+  const notificationsKey = ["notifications", user?.id];
   const query = useQuery({
-    queryKey: ["notifications"],
+    queryKey: notificationsKey,
+    enabled: Boolean(user?.id),
     queryFn: () => load("/notifications"),
   });
   const mark = useMutation({
     mutationFn: (id) =>
       api.patch(id ? `/notifications/${id}/read` : "/notifications/read-all"),
-    onSuccess: () => cache.invalidateQueries({ queryKey: ["notifications"] }),
+    onSuccess: () => cache.invalidateQueries({ queryKey: notificationsKey }),
     onError: (error) => toast.error(message(error)),
   });
   return (
@@ -113,6 +118,7 @@ export function Notifications() {
 }
 
 export function Assessment({ courseId, enrollmentId, ready }) {
+  const { user } = useSession();
   const [choices, setChoices] = useState({});
   const cache = useQueryClient();
   const definition = useQuery({
@@ -129,9 +135,9 @@ export function Assessment({ courseId, enrollmentId, ready }) {
         choices: answers,
       }),
     onSuccess: () => {
-      cache.invalidateQueries({ queryKey: ["progress", enrollmentId] });
-      cache.invalidateQueries({ queryKey: ["enrollments"] });
-      cache.invalidateQueries({ queryKey: ["certificates"] });
+      cache.invalidateQueries({ queryKey: ["progress", user?.id, enrollmentId] });
+      cache.invalidateQueries({ queryKey: ["enrollments", user?.id] });
+      cache.invalidateQueries({ queryKey: ["certificates", user?.id] });
     },
     onError: (error) => toast.error(message(error)),
   });
@@ -198,8 +204,10 @@ export function Assessment({ courseId, enrollmentId, ready }) {
 }
 
 export function Certificates() {
+  const { user } = useSession();
   const query = useQuery({
-    queryKey: ["certificates"],
+    queryKey: ["certificates", user?.id],
+    enabled: Boolean(user?.id),
     queryFn: () => load("/certificates/me"),
   });
   async function download(id) {
@@ -214,6 +222,9 @@ export function Certificates() {
   }
   return (
     <section>
+      <Link className="back" to="/employee">
+        ← My learning
+      </Link>
       <header className="section-heading">
         <h1>Certificates</h1>
       </header>
