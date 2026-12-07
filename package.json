@@ -12,7 +12,8 @@
     "docker:logs": "docker compose logs -f",
     "docker:ps": "docker compose ps",
     "test:integration": "node scripts/business-smoke.mjs",
-    "lint": "node --check scripts/dev.mjs && npm --prefix backend/socketio-service run lint && npm --prefix backend/storage-service run lint",
+    "seed": "node scripts/seed.mjs",
+    "lint": "node --check scripts/dev.mjs && node --check scripts/seed.mjs && npm --prefix backend/socketio-service run lint && npm --prefix backend/storage-service run lint",
     "clean": "docker compose down --remove-orphans",
     "test:e2e": "playwright test",
     "format": "prettier --write \"frontend/src/**/*.{js,jsx,css}\" \"backend/socketio-service/*.js\" \"backend/storage-service/*.js\" \"scripts/*.mjs\""

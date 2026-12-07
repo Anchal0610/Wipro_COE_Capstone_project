@@ -19,10 +19,12 @@ import org.springframework.web.server.ResponseStatusException;
 class CatalogController {
     private final Courses courses;
     private final JdbcClient db;
+    private final CatalogSeeder seeder;
 
-    CatalogController(Courses courses, JdbcClient db) {
+    CatalogController(Courses courses, JdbcClient db, CatalogSeeder seeder) {
         this.courses = courses;
         this.db = db;
+        this.seeder = seeder;
     }
 
     record CourseInput(@NotBlank @Size(max=200) String title, @NotBlank @Size(max=280) String shortDescription,
@@ -74,6 +76,12 @@ class CatalogController {
         var course = find(id);
         if (!"PUBLISHED".equals(course.status) && !admin(jwt)) throw missing();
         return course.view();
+    }
+
+    @PostMapping("/api/courses/seed")
+    CatalogSeeder.SeedResult seedCatalog(@AuthenticationPrincipal Jwt jwt) {
+        requireAdmin(jwt);
+        return seeder.seed(Long.parseLong(jwt.getSubject()));
     }
 
     @PostMapping("/api/courses")

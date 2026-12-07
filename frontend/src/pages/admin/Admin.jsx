@@ -82,6 +82,37 @@ function ManageCourses() {
       return result;
     },
   });
+  const seed = useMutation({
+    mutationFn: () => api.post("/courses/seed"),
+    onSuccess: async ({ data }) => {
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ["manage-courses"] }),
+        cache.invalidateQueries({ queryKey: ["catalog"] }),
+        cache.invalidateQueries({ queryKey: ["categories"] }),
+      ]);
+      if (data.coursesCreated > 0 || data.categoriesCreated > 0) {
+        toast.success(
+          `Seeded ${data.coursesCreated} courses and ${data.categoriesCreated} categories.`,
+        );
+      } else if (data.coursesUpdated > 0) {
+        toast.success(`Updated thumbnails on ${data.coursesUpdated} courses.`);
+      } else {
+        toast.success(
+          `All ${data.totalSeedCourses} catalog courses already exist.`,
+        );
+      }
+    },
+    onError: (error) => toast.error(message(error)),
+  });
+  function runSeed() {
+    if (
+      window.confirm(
+        "Seed the default SkillBridge course catalog? Existing courses will not be modified.",
+      )
+    ) {
+      seed.mutate();
+    }
+  }
   return (
     <>
       <div className="split">
@@ -103,6 +134,14 @@ function ManageCourses() {
               <option value="ARCHIVED">Archived</option>
             </select>
           </label>
+          <button
+            type="button"
+            className="button"
+            disabled={seed.isPending}
+            onClick={runSeed}
+          >
+            {seed.isPending ? "Seeding…" : "Seed catalog"}
+          </button>
           <Link className="button primary" to="courses/new">
             New course
           </Link>
@@ -184,9 +223,19 @@ function ManageCourses() {
                         : "No courses yet. Create one to get started."}
                     </p>
                     {!filtered && (
-                      <Link className="button primary" to="courses/new">
-                        New course
-                      </Link>
+                      <div className="actions">
+                        <Link className="button primary" to="courses/new">
+                          New course
+                        </Link>
+                        <button
+                          type="button"
+                          className="button"
+                          disabled={seed.isPending}
+                          onClick={runSeed}
+                        >
+                          {seed.isPending ? "Seeding…" : "Seed catalog"}
+                        </button>
+                      </div>
                     )}
                   </div>
                 )}
