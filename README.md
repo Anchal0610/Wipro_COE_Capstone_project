@@ -10,6 +10,9 @@
 [![Node.js 22](https://img.shields.io/badge/Node.js-22-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://docs.docker.com/compose/)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-skillbridge.outlawed.live-0EA5E9?style=for-the-badge&logo=vercel&logoColor=white)](https://skillbridge.outlawed.live)
+
+**Live Deployment:** [https://skillbridge.outlawed.live](https://skillbridge.outlawed.live)
 
 *Administrators publish courses, modules, assessments, and announcements. Employees enroll, complete lessons, take quizzes, receive real-time Pusher notifications, and download PDF certificates.*
 
