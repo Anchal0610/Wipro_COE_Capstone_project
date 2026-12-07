@@ -86,30 +86,6 @@ const admin = (
     password: process.env.DEMO_ADMIN_PASSWORD,
   })
 ).data.accessToken;
-const seedPath = "/api/courses/seed-demo";
-const seedSearch = "/api/courses?q=Java%20Programming%20Fundamentals";
-const { data: beforeSeed } = await request("GET", seedSearch);
-await request("POST", seedPath, { status: 401 });
-await request("POST", seedPath, { token: employee, status: 403 });
-const { data: seeded } = await request("POST", seedPath, { token: admin });
-assert.equal(seeded.created + seeded.skipped, 15);
-const { data: repeatedSeed } = await request("POST", seedPath, {
-  token: admin,
-});
-assert.deepEqual(repeatedSeed, { created: 0, skipped: 15 });
-const { data: afterSeed } = await request("GET", seedSearch);
-assert.deepEqual(afterSeed.content, beforeSeed.content);
-const { data: managedSeeds } = await request(
-  "GET",
-  `${seedSearch}&manage=true`,
-  { token: admin },
-);
-assert.ok(
-  managedSeeds.content.some(
-    ({ title }) => title === "Java Programming Fundamentals",
-  ),
-);
-
 const input = {
   title: `Integration course ${run}`,
   shortDescription: "Capstone smoke test",
