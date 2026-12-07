@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
-FROM node:22-alpine AS build
+FROM node:22-slim AS build
 WORKDIR /app
-ENV NODE_OPTIONS="--dns-result-order=ipv4first"
+ENV NODE_OPTIONS="--max-old-space-size=1024 --dns-result-order=ipv4first"
 COPY package*.json ./
-RUN npm ci --no-audit --no-fund --maxsockets=3
+RUN npm ci --no-audit --no-fund --maxsockets=2 --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000
 COPY . .
 RUN npm run build
 FROM nginx:alpine
