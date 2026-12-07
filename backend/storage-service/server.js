@@ -20,6 +20,8 @@ const keyPattern =
   /^[1-9]\d{0,18}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 app.use((request, response, next) => {
+  response.set("X-Content-Type-Options", "nosniff");
+  if (request.path === "/healthz") return next();
   const started = performance.now();
   response.on("finish", () =>
     console.info(
@@ -29,16 +31,14 @@ app.use((request, response, next) => {
       Math.round(performance.now() - started) + "ms",
     ),
   );
-  response.set("X-Content-Type-Options", "nosniff");
   next();
 });
-app.get("/healthz", async (_request, response) => {
-  try {
-    await files.ready();
-    response.sendStatus(200);
-  } catch {
-    response.sendStatus(503);
-  }
+app.get("/healthz", (_request, response) => {
+  response.status(200).json({
+    status: "ok",
+    provider: "imagekit",
+    configured: files.isConfigured(),
+  });
 });
 app.use("/api/storage/files", async (request, response, next) => {
   const match = /^Bearer (\S+)$/.exec(request.get("authorization") || "");
@@ -72,10 +72,14 @@ app.post(
     }
     const key = `${request.user.sub}-${randomUUID()}`;
     const filename = safeFilename(request.get("x-file-name"));
-    await files.upload(key, request.body, type, filename);
-    response
-      .status(201)
-      .json({ key, filename, type, size: request.body.length });
+    const uploaded = await files.upload(key, request.body, type, filename);
+    response.status(201).json({
+      key,
+      filename,
+      type,
+      size: request.body.length,
+      url: uploaded.url,
+    });
   },
 );
 
@@ -96,6 +100,7 @@ app.get(
       filename: data.Metadata?.filename,
       type: data.ContentType,
       size: data.ContentLength,
+      url: data.url,
     });
   },
 );
@@ -125,11 +130,14 @@ app.use((error, _request, response, next) => {
     return response
       .status(413)
       .json({ detail: "Upload exceeds the configured limit" });
-  if (error.$metadata?.httpStatusCode === 404) return response.sendStatus(404);
-  console.error("Storage request failed", error.name);
+  if (error.status === 404 || error.$metadata?.httpStatusCode === 404)
+    return response.sendStatus(404);
+  if (error.status === 503)
+    return response.status(503).json({ detail: error.message });
+  console.error("Storage request failed", error.message || error.name);
   response
     .status(502)
-    .json({ detail: "Object storage could not complete the request" });
+    .json({ detail: "ImageKit storage could not complete the request" });
 });
 
 const server = app.listen(Number(process.env.PORT || 8085), "0.0.0.0");

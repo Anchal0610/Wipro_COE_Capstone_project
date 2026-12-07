@@ -22,8 +22,16 @@ export function Profile() {
     let url;
     if (imageKey)
       api
-        .get(`/storage/files/${imageKey}`, { responseType: "blob" })
-        .then(({ data }) => {
+        .get(`/storage/files/${imageKey}/metadata`)
+        .then(async ({ data: meta }) => {
+          if (!active) return;
+          if (meta?.url) {
+            setPhoto(`${meta.url}?tr=w-256,h-256,c-at_max`);
+            return;
+          }
+          const { data } = await api.get(`/storage/files/${imageKey}`, {
+            responseType: "blob",
+          });
           if (active) {
             url = URL.createObjectURL(data);
             setPhoto(url);

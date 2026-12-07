@@ -1,6 +1,11 @@
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, existsSync } from "node:fs";
-import { join } from "node:path";
+import {
+  copyFileSync,
+  existsSync,
+  readdirSync,
+  statSync,
+} from "node:fs";
+import { basename, join } from "node:path";
 import {
   createInterface,
   cursorTo,
@@ -21,6 +26,59 @@ const compose = [
 ];
 const cancellation = new AbortController();
 let interrupted = false;
+const cliArgs = new Set(process.argv.slice(2));
+const fastMode = cliArgs.has("--fast");
+const forceBuild = cliArgs.has("--build");
+const projectPrefix = basename(cwd).toLowerCase().replace(/[^a-z0-9_-]/g, "");
+
+const serviceSources = {
+  "api-gateway": ["pom.xml", "backend/api-gateway"],
+  "auth-service": ["pom.xml", "backend/auth-service"],
+  "course-service": ["pom.xml", "backend/course-service"],
+  "enrollment-service": ["pom.xml", "backend/enrollment-service"],
+  "storage-service": ["backend/storage-service"],
+  realtime: ["backend/socketio-service"],
+  frontend: ["frontend"],
+};
+
+const ignoredDirs = new Set(["node_modules", "target", "dist", ".git"]);
+
+function newestMtimeMs(relPath) {
+  const full = join(cwd, relPath);
+  if (!existsSync(full)) return 0;
+  const stat = statSync(full);
+  if (!stat.isDirectory()) return stat.mtimeMs;
+  let max = stat.mtimeMs;
+  for (const entry of readdirSync(full, { withFileTypes: true })) {
+    if (ignoredDirs.has(entry.name)) continue;
+    const child = newestMtimeMs(join(relPath, entry.name));
+    if (child > max) max = child;
+  }
+  return max;
+}
+
+function imageCreatedMs(service) {
+  try {
+    const out = execFileSync(
+      "docker",
+      ["image", "inspect", "--format", "{{.Created}}", `${projectPrefix}-${service}:latest`],
+      { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+    ).trim();
+    return Date.parse(out) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function servicesNeedingBuild(targets) {
+  if (forceBuild) return targets;
+  return targets.filter((service) => {
+    const builtAt = imageCreatedMs(service);
+    if (!builtAt) return true;
+    const paths = serviceSources[service] || [];
+    return paths.some((p) => newestMtimeMs(p) > builtAt);
+  });
+}
 
 function run(args, options = {}) {
   return new Promise((resolve, reject) => {
@@ -74,14 +132,13 @@ function publishedPort(services, serviceName, targetPort) {
 }
 
 async function waitForHttp(services) {
-  const frontendPort = publishedPort(services, "frontend", 80);
-  const s3Port = publishedPort(services, "object-storage", 8333);
+  const storagePort = publishedPort(services, "storage-service", 8085);
+  const gatewayPort = publishedPort(services, "api-gateway", 8080);
   const endpoints = ["auth", "courses", "enrollments"].map((route) => [
-    `http://127.0.0.1:${frontendPort}/api/${route}/status`,
+    `http://127.0.0.1:${gatewayPort}/api/${route}/status`,
     200,
   ]);
-  // The private S3 endpoint rejects anonymous requests once it is accepting traffic.
-  endpoints.push([`http://127.0.0.1:${s3Port}/`, 403]);
+  endpoints.push([`http://127.0.0.1:${storagePort}/healthz`, 200]);
   const pending = new Map(endpoints);
   const deadline = Date.now() + 240_000;
   while (pending.size && Date.now() < deadline) {
@@ -200,17 +257,57 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
   });
 }
 
+function runViteDev() {
+  return new Promise((resolve, reject) => {
+    const child = spawn("npm", ["--prefix", "frontend", "run", "dev"], {
+      cwd,
+      stdio: "inherit",
+    });
+    const stop = () => child.kill();
+    cancellation.signal.addEventListener("abort", stop, { once: true });
+    if (cancellation.signal.aborted) stop();
+    child.once("error", reject);
+    child.once("exit", (code, signal) => {
+      cancellation.signal.removeEventListener("abort", stop);
+      if (interrupted || code === 0) resolve();
+      else reject(new Error(`Vite dev server exited with ${signal ?? code}`));
+    });
+  });
+}
+
 try {
   ensureDockerRunning();
   ensureEnvFile();
-  console.log(chalk.bold.cyan("Building and starting SkillBridge…"));
-  await run(["up", "--build", "--wait", "--wait-timeout", "300"], {
+  const targets = fastMode
+    ? ["api-gateway", "auth-service", "course-service", "enrollment-service", "storage-service", "realtime"]
+    : Object.keys(serviceSources);
+  const toBuild = servicesNeedingBuild(targets);
+  if (toBuild.length) {
+    console.log(
+      chalk.bold.cyan(`Building changed services: ${toBuild.join(", ")}…`),
+    );
+    await run(["build", ...toBuild], { signal: cancellation.signal });
+  } else {
+    console.log(chalk.green("All service images up to date (skipping build)."));
+  }
+  console.log(chalk.bold.cyan("Starting SkillBridge…"));
+  const upServices = fastMode
+    ? ["api-gateway", "storage-service", "realtime"]
+    : [];
+  await run(["up", "-d", "--wait", "--wait-timeout", "300", ...upServices], {
     signal: cancellation.signal,
   });
   console.log(chalk.cyan("Checking API and storage readiness…"));
   const services = runningServices();
   await waitForHttp(services);
-  await streamLogs(formatServices(services));
+  if (fastMode) {
+    console.log(
+      chalk.bold.green("Backend ready! Starting Vite dev server on http://localhost:5173 (HMR enabled)…"),
+    );
+    await runViteDev();
+  } else {
+    await streamLogs(formatServices(services));
+  }
 } catch (error) {
   if (!interrupted) {
     console.error(chalk.red(error.message));

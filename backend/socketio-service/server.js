@@ -1,22 +1,50 @@
-import { createServer } from "node:http";
-import { createHash, randomUUID } from "node:crypto";
-import { trusted, userRoom, validUserId } from "./policy.js";
+import { createHash, createHmac, randomUUID } from "node:crypto";
+import { trusted, validUserId } from "./policy.js";
 import express from "express";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import pg from "pg";
-import { createAdapter } from "@socket.io/redis-adapter";
-import { createClient } from "redis";
-import { Server } from "socket.io";
 
-const publisher = createClient({
-  url: process.env.REDIS_URL ?? "redis://localhost:6379",
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-const subscriber = publisher.duplicate();
-for (const client of [publisher, subscriber])
-  client.on("error", (error) =>
-    console.error("Redis connection error", error.message),
-  );
+const pusherAppId = process.env.PUSHER_APP_ID || "";
+const pusherKey = process.env.PUSHER_KEY || "";
+const pusherSecret = process.env.PUSHER_SECRET || "";
+const pusherCluster = process.env.PUSHER_CLUSTER || "mt1";
+const pusherConfigured = Boolean(pusherAppId && pusherKey && pusherSecret);
+
+const userChannel = (id) => `private-user-${id}`;
+
+async function triggerPusher(channels, event, data) {
+  if (!pusherConfigured || !channels.length) return;
+  const path = `/apps/${pusherAppId}/events`;
+  for (let i = 0; i < channels.length; i += 100) {
+    const batch = channels.slice(i, i + 100);
+    const body = JSON.stringify({
+      name: event,
+      channels: batch,
+      data: JSON.stringify(data),
+    });
+    const bodyMd5 = createHash("md5").update(body).digest("hex");
+    const timestamp = Math.floor(Date.now() / 1000);
+    const query = `auth_key=${pusherKey}&auth_timestamp=${timestamp}&auth_version=1.0&body_md5=${bodyMd5}`;
+    const signature = createHmac("sha256", pusherSecret)
+      .update(`POST\n${path}\n${query}`)
+      .digest("hex");
+    const url = `https://api-${pusherCluster}.pusher.com${path}?${query}&auth_signature=${signature}`;
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok) {
+        console.error("Pusher trigger failed", response.status);
+      }
+    } catch (error) {
+      console.error("Pusher trigger error", error.message);
+    }
+  }
+}
+
 const db = new pg.Pool({
   connectionString:
     process.env.NOTIFICATION_DB_URL ||
@@ -34,8 +62,6 @@ const jwks = createRemoteJWKSet(
 );
 const app = express();
 app.disable("x-powered-by");
-const server = createServer(app);
-const io = new Server(server, { maxHttpBufferSize: 16_384 });
 
 async function identity(token) {
   const { payload } = await jwtVerify(token, jwks, {
@@ -46,52 +72,24 @@ async function identity(token) {
   if (!validUserId(payload.sub)) throw new Error("Invalid subject");
   return payload;
 }
-io.use(async (socket, next) => {
-  try {
-    const addressHash = createHash("sha256")
-      .update(socket.handshake.address || "unknown")
-      .digest("hex");
-    const count = await publisher.eval(
-      "local n=redis.call('incr', KEYS[1]); if n==1 then redis.call('expire', KEYS[1], 60) end; return n",
-      { keys: [`skillbridge:socket:attempt:${addressHash}`] },
-    );
-    if (count > 300) return next(new Error("Too many connection attempts"));
-    socket.data.identity = await identity(socket.handshake.auth.token);
-    next();
-  } catch {
-    next(new Error("Unauthorized"));
-  }
-});
-io.on("connection", (socket) => {
-  const user = socket.data.identity;
-  socket.join(userRoom(user.sub));
-  const expires = setTimeout(
-    () => socket.disconnect(true),
-    Math.max(0, user.exp * 1000 - Date.now()),
-  );
-  socket.once("disconnect", () => clearTimeout(expires));
-  if (process.env.HTTP_ACCESS_LOG === "true")
-    console.info("Authenticated Socket.IO connection");
-});
 
 if (process.env.HTTP_ACCESS_LOG === "true") {
-  server.prependListener("request", (request, response) => {
-    const path = request.url.split("?", 1)[0];
-    if (path === "/healthz") return;
+  app.use((request, response, next) => {
+    if (request.path === "/healthz") return next();
     const started = performance.now();
-    response.once("finish", () =>
+    response.on("finish", () =>
       console.info(
         request.method,
-        path,
+        request.path,
         response.statusCode,
         Math.round(performance.now() - started) + "ms",
       ),
     );
+    next();
   });
 }
+
 app.get("/healthz", async (_request, response) => {
-  if (!publisher.isReady || !subscriber.isReady)
-    return response.sendStatus(503);
   try {
     await db.query("SELECT 1");
     response.sendStatus(200);
@@ -99,6 +97,7 @@ app.get("/healthz", async (_request, response) => {
     response.sendStatus(503);
   }
 });
+
 app.use("/api/notifications", async (request, response, next) => {
   try {
     const match = /^Bearer (\S+)$/.exec(request.get("authorization") || "");
@@ -109,6 +108,37 @@ app.use("/api/notifications", async (request, response, next) => {
     response.sendStatus(401);
   }
 });
+
+app.get("/api/notifications/pusher/config", (_request, response) => {
+  response.json({
+    enabled: pusherConfigured,
+    key: pusherKey,
+    cluster: pusherCluster,
+  });
+});
+
+app.post(
+  "/api/notifications/pusher/auth",
+  express.urlencoded({ extended: false, limit: "4kb" }),
+  express.json({ limit: "4kb" }),
+  (request, response) => {
+    if (!pusherConfigured) return response.sendStatus(503);
+    const socketId = request.body?.socket_id;
+    const channelName = request.body?.channel_name;
+    if (
+      typeof socketId !== "string" ||
+      !/^\d+\.\d+$/.test(socketId) ||
+      channelName !== userChannel(request.user.sub)
+    ) {
+      return response.sendStatus(403);
+    }
+    const signature = createHmac("sha256", pusherSecret)
+      .update(`${socketId}:${channelName}`)
+      .digest("hex");
+    response.json({ auth: `${pusherKey}:${signature}` });
+  },
+);
+
 app.get("/api/notifications", async (request, response) => {
   const { rows } = await db.query(
     "SELECT id,event,message,created_at,read_at FROM notifications WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",
@@ -120,6 +150,7 @@ app.get("/api/notifications", async (request, response) => {
   );
   response.json({ items: rows, unread: counts[0].unread });
 });
+
 app.patch("/api/notifications/read-all", async (request, response) => {
   await db.query(
     "UPDATE notifications SET read_at=now() WHERE user_id=$1 AND read_at IS NULL",
@@ -127,6 +158,7 @@ app.patch("/api/notifications/read-all", async (request, response) => {
   );
   response.sendStatus(204);
 });
+
 app.patch("/api/notifications/:id/read", async (request, response) => {
   if (!uuid(request.params.id)) return response.sendStatus(404);
   const result = await db.query(
@@ -135,9 +167,11 @@ app.patch("/api/notifications/:id/read", async (request, response) => {
   );
   response.sendStatus(result.rowCount ? 204 : 404);
 });
+
 const authBase =
   process.env.AUTH_SERVICE_URL ||
   `http://${process.env.AUTH_SERVICE_HOST || "localhost"}:8081`;
+
 app.get("/api/notifications/announcements", async (request, response) => {
   if (request.user.role !== "ADMIN") return response.sendStatus(403);
   const { rows } = await db.query(
@@ -145,6 +179,7 @@ app.get("/api/notifications/announcements", async (request, response) => {
   );
   response.json(rows);
 });
+
 app.post(
   "/api/notifications/announcements",
   express.json({ limit: "4kb" }),
@@ -199,11 +234,12 @@ app.post(
     } finally {
       client.release();
     }
-    if (users.length)
-      io.to(users.map(userRoom)).emit("notification:new", {
+    if (users.length) {
+      await triggerPusher(users.map(userChannel), "notification:new", {
         event: "announcement:created",
         message,
       });
+    }
     response.status(201).json({ id, recipientCount: users.length });
   },
 );
@@ -215,12 +251,14 @@ const events = new Set([
   "assessment:completed",
   "certificate:generated",
 ]);
+
 function uuid(value) {
   return (
     typeof value === "string" &&
     /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value)
   );
 }
+
 app.post(
   "/internal/events",
   express.json({ limit: "8kb" }),
@@ -247,10 +285,13 @@ app.post(
      ON CONFLICT (id) DO NOTHING RETURNING id,event,message,created_at,read_at`,
       [id, userId, event, message],
     );
-    if (rows.length) io.to(userRoom(userId)).emit("notification:new", rows[0]);
+    if (rows.length) {
+      await triggerPusher([userChannel(userId)], "notification:new", rows[0]);
+    }
     response.sendStatus(204);
   },
 );
+
 app.use((error, _request, response, next) => {
   if (response.headersSent) return next(error);
   console.error("Notification request failed", error.code || error.name);
@@ -268,13 +309,10 @@ await db.query(`CREATE TABLE IF NOT EXISTS announcements (
   id uuid PRIMARY KEY, message varchar(250) NOT NULL, recipient_count integer NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 )`);
-await Promise.all([publisher.connect(), subscriber.connect()]);
-io.adapter(createAdapter(publisher, subscriber));
-server.listen(Number(process.env.PORT || 8084), "0.0.0.0");
+
+const server = app.listen(Number(process.env.PORT || 8084), "0.0.0.0");
 async function shutdown() {
-  await io.close();
-  publisher.destroy();
-  subscriber.destroy();
+  server.close();
   await db.end();
 }
 process.once("SIGINT", shutdown);

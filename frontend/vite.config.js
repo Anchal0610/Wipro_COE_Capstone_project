@@ -27,10 +27,6 @@ export default defineConfig({
         target: process.env.GATEWAY_URL || 'http://localhost:8080',
         changeOrigin: false,
       },
-      '/socket.io': {
-        target: process.env.GATEWAY_URL || 'http://localhost:8080',
-        ws: true,
-      },
     },
   },
 });

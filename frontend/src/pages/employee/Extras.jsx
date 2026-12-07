@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { io } from "socket.io-client";
+import Pusher from "pusher-js";
 import { toast } from "sonner";
 import { QueryState } from "../../components/common/QueryState";
 import { useSession } from "../../context/Session";
@@ -9,7 +9,6 @@ import {
   api,
   currentAccessToken,
   message,
-  refreshSession,
   saveDownload,
 } from "../../services/api";
 import { load } from "../Catalog";
@@ -19,20 +18,32 @@ export function NotificationsConnection() {
   const cache = useQueryClient();
   useEffect(() => {
     if (!user) return undefined;
-    const socket = io({
-      auth: (callback) => callback({ token: currentAccessToken() }),
-    });
-    socket.on("notification:new", (item) => {
-      cache.invalidateQueries({ queryKey: ["notifications", user.id] });
-      toast.info(item.message);
-    });
-    socket.on("disconnect", (reason) => {
-      if (reason === "io server disconnect")
-        refreshSession()
-          .then(() => socket.connect())
-          .catch(() => {});
-    });
-    return () => socket.disconnect();
+    let active = true;
+    let pusher;
+    api
+      .get("/notifications/pusher/config")
+      .then(({ data }) => {
+        if (!active || !data?.enabled || !data?.key) return;
+        pusher = new Pusher(data.key, {
+          cluster: data.cluster || "mt1",
+          channelAuthorization: {
+            endpoint: "/api/notifications/pusher/auth",
+            headersProvider: () => ({
+              Authorization: `Bearer ${currentAccessToken()}`,
+            }),
+          },
+        });
+        const channel = pusher.subscribe(`private-user-${user.id}`);
+        channel.bind("notification:new", (item) => {
+          cache.invalidateQueries({ queryKey: ["notifications", user.id] });
+          if (item?.message) toast.info(item.message);
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      if (pusher) pusher.disconnect();
+    };
   }, [user, cache]);
   return null;
 }
@@ -43,7 +54,7 @@ export function UnreadLink() {
     queryKey: ["notifications", user?.id],
     enabled: Boolean(user?.id),
     queryFn: () => load("/notifications"),
-    refetchInterval: 30_000,
+    refetchInterval: 300_000,
   });
   return (
     <Link to="/notifications">

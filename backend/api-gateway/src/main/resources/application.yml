@@ -42,15 +42,6 @@ spring:
           uri: ${SOCKET_SERVICE_URL:http://${SOCKET_SERVICE_HOST:localhost}:8084}
           predicates:
             - Path=/api/notifications,/api/notifications/**
-        - id: socket-websocket
-          uri: ${SOCKET_WS_URL:ws://${SOCKET_SERVICE_HOST:localhost}:8084}
-          predicates:
-            - Path=/socket.io/**
-            - Header=Upgrade, (?i)websocket
-        - id: socket-polling
-          uri: ${SOCKET_SERVICE_URL:http://${SOCKET_SERVICE_HOST:localhost}:8084}
-          predicates:
-            - Path=/socket.io/**
 management:
   endpoints:
     web:

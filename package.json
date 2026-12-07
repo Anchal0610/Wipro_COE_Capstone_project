@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "dev:fast": "node scripts/dev.mjs --fast",
     "docker:up": "docker compose up --build",
     "docker:down": "docker compose down",
     "logs": "docker compose logs -f",
