@@ -114,9 +114,7 @@ export const files = {
       signal: AbortSignal.timeout(15_000),
     });
     if (!response.ok || !response.body) {
-      const error = new Error(
-        `ImageKit CDN fetch failed (${response.status})`,
-      );
+      const error = new Error(`ImageKit CDN fetch failed (${response.status})`);
       error.status = response.status === 404 ? 404 : 502;
       throw error;
     }

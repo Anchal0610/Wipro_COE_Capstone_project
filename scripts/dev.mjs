@@ -1,10 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import {
-  copyFileSync,
-  existsSync,
-  readdirSync,
-  statSync,
-} from "node:fs";
+import { copyFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import {
   createInterface,
@@ -29,7 +24,9 @@ let interrupted = false;
 const cliArgs = new Set(process.argv.slice(2));
 const fastMode = cliArgs.has("--fast");
 const forceBuild = cliArgs.has("--build");
-const projectPrefix = basename(cwd).toLowerCase().replace(/[^a-z0-9_-]/g, "");
+const projectPrefix = basename(cwd)
+  .toLowerCase()
+  .replace(/[^a-z0-9_-]/g, "");
 
 const serviceSources = {
   "api-gateway": ["pom.xml", "backend/api-gateway"],
@@ -61,7 +58,13 @@ function imageCreatedMs(service) {
   try {
     const out = execFileSync(
       "docker",
-      ["image", "inspect", "--format", "{{.Created}}", `${projectPrefix}-${service}:latest`],
+      [
+        "image",
+        "inspect",
+        "--format",
+        "{{.Created}}",
+        `${projectPrefix}-${service}:latest`,
+      ],
       { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
     ).trim();
     return Date.parse(out) || 0;
@@ -279,7 +282,14 @@ try {
   ensureDockerRunning();
   ensureEnvFile();
   const targets = fastMode
-    ? ["api-gateway", "auth-service", "course-service", "enrollment-service", "storage-service", "realtime"]
+    ? [
+        "api-gateway",
+        "auth-service",
+        "course-service",
+        "enrollment-service",
+        "storage-service",
+        "realtime",
+      ]
     : Object.keys(serviceSources);
   const toBuild = servicesNeedingBuild(targets);
   if (toBuild.length) {
@@ -302,7 +312,9 @@ try {
   await waitForHttp(services);
   if (fastMode) {
     console.log(
-      chalk.bold.green("Backend ready! Starting Vite dev server on http://localhost:5173 (HMR enabled)…"),
+      chalk.bold.green(
+        "Backend ready! Starting Vite dev server on http://localhost:5173 (HMR enabled)…",
+      ),
     );
     await runViteDev();
   } else {
