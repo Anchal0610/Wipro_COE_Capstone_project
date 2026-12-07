@@ -1,0 +1,1 @@
+Read and follow `AGENTS.md` at the repository root for project structure, Flyway/Docker conventions, and the mandatory pre-commit checklist (`npm run format`, `npm run lint`, tests, and secrets hygiene).
