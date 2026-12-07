@@ -82,6 +82,20 @@ function ManageCourses() {
       return result;
     },
   });
+  const seedDemo = useMutation({
+    mutationFn: () => api.post("/courses/seed-demo"),
+    onSuccess: async ({ data }) => {
+      setPage(0);
+      setStatusFilter("DRAFT");
+      setKeyword("");
+      setSearch("");
+      await cache.invalidateQueries({ queryKey: ["manage-courses"] });
+      toast.success(
+        `Demo seed finished. ${data.created} created, ${data.skipped} skipped.`,
+      );
+    },
+    onError: (error) => toast.error(message(error)),
+  });
   return (
     <>
       <div className="split">
@@ -103,6 +117,22 @@ function ManageCourses() {
               <option value="ARCHIVED">Archived</option>
             </select>
           </label>
+          <button
+            type="button"
+            className="button"
+            disabled={seedDemo.isPending}
+            onClick={() => {
+              if (
+                window.confirm(
+                  "Add sample courses as drafts? Existing courses will stay unchanged and drafts must be published manually.",
+                )
+              ) {
+                seedDemo.mutate();
+              }
+            }}
+          >
+            {seedDemo.isPending ? "Seeding courses…" : "Seed demo courses"}
+          </button>
           <Link className="button primary" to="courses/new">
             New course
           </Link>
