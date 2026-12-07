@@ -36,7 +36,7 @@ SkillBridge is a containerized microservices application orchestrated with `dock
 ## 3. Docker & Build Rules
 
 - Keep Java `Dockerfile`s isolated: copy only root `pom.xml` and that service's `pom.xml` + `src/` (never `COPY backend backend`, which invalidates all 4 Java services on any edit).
-- Preserve BuildKit cache mounts (`--mount=type=cache,target=/root/.m2` and `/root/.npm`) and `network: host` under `build:` in `docker-compose.yml` (required for VM DNS resolution during builds).
+- Preserve BuildKit cache mounts (`--mount=type=cache,target=/root/.m2` and `/root/.npm`) and `network: ${BUILD_NETWORK:-default}` under `build:` in `docker-compose.yml` (set `BUILD_NETWORK=host` on VMs with `systemd-resolved` DNS issues; default keeps GitHub Actions CI working).
 - Local dev commands:
   - `npm run dev:fast` — backend in Docker + local Vite HMR on `:5173`.
   - `npm run dev` — full Docker Compose with smart mtime-based incremental builds (`--build` to force).

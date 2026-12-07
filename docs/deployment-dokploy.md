@@ -24,7 +24,7 @@ SkillBridge runs as a multi-container **Docker Compose** stack defined in `docke
 - **Multi-stage builds:** Java services build in `maven:3.9-eclipse-temurin-21` and copy only `app.jar` into `eclipse-temurin:21-jre` (non-root `USER 10001`). The frontend builds in `node:22-alpine` and copies only `/app/dist` into `nginx:alpine`.
 - **Isolated build contexts:** Each Java `Dockerfile` copies only root `pom.xml`, its own `pom.xml`, and its own `src/`, so editing one service does not invalidate the cache of the other three.
 - **BuildKit cache mounts:** `--mount=type=cache,target=/root/.m2` (Maven) and `--mount=type=cache,target=/root/.npm` (npm) persist downloaded dependencies across builds.
-- **Host-network builds (`network: host`):** Configured under `build:` in `docker-compose.yml` so `docker build` uses the VM's host DNS directly (preventing `systemd-resolved` `127.0.0.53` DNS failures inside build containers).
+- **Host-network builds (`BUILD_NETWORK=host`):** `docker-compose.yml` uses `network: ${BUILD_NETWORK:-default}` under `build:`. Leave unset in CI/local; set `BUILD_NETWORK=host` in Dokploy's `.env` if your VM has `systemd-resolved` (`127.0.0.53`) DNS issues inside build containers.
 
 ---
 

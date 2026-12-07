@@ -30,7 +30,7 @@ services:
   realtime:
     build:
       context: ./backend/socketio-service
-      network: host
+      network: ${BUILD_NETWORK:-default}
     environment:
       JWT_JWKS_URL: http://auth-service:8081/api/auth/jwks
       AUTH_SERVICE_URL: http://auth-service:8081
@@ -53,7 +53,7 @@ services:
   storage-service:
     build:
       context: ./backend/storage-service
-      network: host
+      network: ${BUILD_NETWORK:-default}
     environment:
       JWT_JWKS_URL: http://auth-service:8081/api/auth/jwks
       IMAGEKIT_PUBLIC_KEY: ${IMAGEKIT_PUBLIC_KEY:-}
@@ -72,7 +72,7 @@ services:
     build:
       context: .
       dockerfile: backend/api-gateway/Dockerfile
-      network: host
+      network: ${BUILD_NETWORK:-default}
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
     environment:
@@ -102,7 +102,7 @@ services:
     build:
       context: .
       dockerfile: backend/auth-service/Dockerfile
-      network: host
+      network: ${BUILD_NETWORK:-default}
     environment:
       JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=75.0 -Xms128m -Xmx512m}
       STORAGE_SERVICE_URL: http://storage-service:8085
@@ -126,7 +126,7 @@ services:
     build:
       context: .
       dockerfile: backend/course-service/Dockerfile
-      network: host
+      network: ${BUILD_NETWORK:-default}
     environment:
       JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=75.0 -Xms128m -Xmx512m}
       JWT_JWKS_URL: http://auth-service:8081/api/auth/jwks
@@ -148,7 +148,7 @@ services:
     build:
       context: .
       dockerfile: backend/enrollment-service/Dockerfile
-      network: host
+      network: ${BUILD_NETWORK:-default}
     environment:
       JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=75.0 -Xms128m -Xmx512m}
       JWT_JWKS_URL: http://auth-service:8081/api/auth/jwks
@@ -173,7 +173,7 @@ services:
   frontend:
     build:
       context: ./frontend
-      network: host
+      network: ${BUILD_NETWORK:-default}
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-5173}:80"
     depends_on:
