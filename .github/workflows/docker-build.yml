@@ -23,6 +23,8 @@ jobs:
           } >> "$GITHUB_ENV"
       - run: docker compose config -q
       - run: docker compose up --build --wait --wait-timeout 240
+        env:
+          COMPOSE_PARALLEL_LIMIT: 2
       - run: bash scripts/smoke-test.sh
       - run: npm run test:integration
       - run: npm ci

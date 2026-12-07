@@ -4,7 +4,7 @@ WORKDIR /app
 COPY pom.xml .
 COPY backend/auth-service/pom.xml backend/auth-service/pom.xml
 RUN --mount=type=cache,target=/root/.m2 \
-    mvn -B -f backend/auth-service/pom.xml dependency:go-offline
+    mvn -B -Dmaven.artifact.threads=2 -Dmaven.wagon.http.retryHandler.count=5 -f backend/auth-service/pom.xml dependency:go-offline
 COPY backend/auth-service/src backend/auth-service/src
 RUN --mount=type=cache,target=/root/.m2 \
     mvn -B -f backend/auth-service/pom.xml package -DskipTests

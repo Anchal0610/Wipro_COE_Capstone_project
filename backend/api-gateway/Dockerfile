@@ -4,7 +4,7 @@ WORKDIR /app
 COPY pom.xml .
 COPY backend/api-gateway/pom.xml backend/api-gateway/pom.xml
 RUN --mount=type=cache,target=/root/.m2 \
-    mvn -B -f backend/api-gateway/pom.xml dependency:go-offline
+    mvn -B -Dmaven.artifact.threads=2 -Dmaven.wagon.http.retryHandler.count=5 -f backend/api-gateway/pom.xml dependency:go-offline
 COPY backend/api-gateway/src backend/api-gateway/src
 RUN --mount=type=cache,target=/root/.m2 \
     mvn -B -f backend/api-gateway/pom.xml package -DskipTests

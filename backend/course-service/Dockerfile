@@ -4,7 +4,7 @@ WORKDIR /app
 COPY pom.xml .
 COPY backend/course-service/pom.xml backend/course-service/pom.xml
 RUN --mount=type=cache,target=/root/.m2 \
-    mvn -B -f backend/course-service/pom.xml dependency:go-offline
+    mvn -B -Dmaven.artifact.threads=2 -Dmaven.wagon.http.retryHandler.count=5 -f backend/course-service/pom.xml dependency:go-offline
 COPY backend/course-service/src backend/course-service/src
 RUN --mount=type=cache,target=/root/.m2 \
     mvn -B -f backend/course-service/pom.xml package -DskipTests

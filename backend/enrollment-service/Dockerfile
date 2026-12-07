@@ -4,7 +4,7 @@ WORKDIR /app
 COPY pom.xml .
 COPY backend/enrollment-service/pom.xml backend/enrollment-service/pom.xml
 RUN --mount=type=cache,target=/root/.m2 \
-    mvn -B -f backend/enrollment-service/pom.xml dependency:go-offline
+    mvn -B -Dmaven.artifact.threads=2 -Dmaven.wagon.http.retryHandler.count=5 -f backend/enrollment-service/pom.xml dependency:go-offline
 COPY backend/enrollment-service/src backend/enrollment-service/src
 RUN --mount=type=cache,target=/root/.m2 \
     mvn -B -f backend/enrollment-service/pom.xml package -DskipTests
