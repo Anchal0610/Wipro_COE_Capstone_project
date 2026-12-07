@@ -435,29 +435,35 @@ const uploaded = await fetch(`${base}/api/storage/files`, {
     "X-File-Name": `smoke-${run}.pdf`,
   },
 });
-assert.equal(uploaded.status, 201, await uploaded.clone().text());
-const { key } = await uploaded.json();
-await request("GET", `/api/storage/files/${key}/metadata`, {
-  token: other,
-  status: 404,
-});
-await request("GET", `/api/storage/files/${key}`, {
-  token: other,
-  status: 404,
-});
-await request("GET", `/api/storage/files/${key}/signed-url`, {
-  token: other,
-  status: 404,
-});
-const stored = await fetch(`${base}/api/storage/files/${key}`, {
-  headers: { Authorization: `Bearer ${holder}` },
-});
-assert.equal(stored.status, 200);
-assert.deepEqual(Buffer.from(await stored.arrayBuffer()), pdf);
-await request("DELETE", `/api/storage/files/${key}`, {
-  token: holder,
-  status: 204,
-});
+if (uploaded.status === 503) {
+  console.log(
+    "Skipped ImageKit storage round-trip (IMAGEKIT_* not configured).",
+  );
+} else {
+  assert.equal(uploaded.status, 201, await uploaded.clone().text());
+  const { key } = await uploaded.json();
+  await request("GET", `/api/storage/files/${key}/metadata`, {
+    token: other,
+    status: 404,
+  });
+  await request("GET", `/api/storage/files/${key}`, {
+    token: other,
+    status: 404,
+  });
+  await request("GET", `/api/storage/files/${key}/signed-url`, {
+    token: other,
+    status: 404,
+  });
+  const stored = await fetch(`${base}/api/storage/files/${key}`, {
+    headers: { Authorization: `Bearer ${holder}` },
+  });
+  assert.equal(stored.status, 200);
+  assert.deepEqual(Buffer.from(await stored.arrayBuffer()), pdf);
+  await request("DELETE", `/api/storage/files/${key}`, {
+    token: holder,
+    status: 204,
+  });
+}
 
 if (process.env.VERIFY_NOTIFICATIONS === "true") {
   let historical = [];
