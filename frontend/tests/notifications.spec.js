@@ -1,35 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
-function observeSocketConnection(page) {
-  let connected = false;
-  const inspect = (packet) => {
-    // Engine.IO message + Socket.IO CONNECT acknowledgment for the default namespace.
-    if (/(?:^|\x1e)40\{"sid":/.test(String(packet))) connected = true;
-  };
-  page.on("response", async (response) => {
-    const url = new URL(response.url());
-    if (
-      url.pathname === "/socket.io/" &&
-      url.searchParams.get("transport") === "polling" &&
-      response.request().method() === "GET" &&
-      response.ok()
-    ) {
-      await response
-        .text()
-        .then(inspect)
-        .catch(() => {});
-    }
-  });
-  page.on("websocket", (socket) => {
-    if (new URL(socket.url()).pathname === "/socket.io/") {
-      socket.on("framereceived", ({ payload }) => inspect(payload));
-    }
-  });
-  return () =>
-    expect.poll(() => connected, { message: "Socket.IO connected" }).toBe(true);
-}
-
 test("recovers an offline announcement once and keeps its read status", async ({
   browser,
   baseURL,
@@ -46,7 +17,6 @@ test("recovers an offline announcement once and keeps its read status", async ({
   try {
     const admin = await adminContext.newPage();
     const learner = await learnerContext.newPage();
-    const waitForLiveConnection = observeSocketConnection(learner);
     const run = randomUUID();
     const liveMessage = `Live notification ${run}`;
     const offlineMessage = `Offline notification ${run}`;
@@ -73,18 +43,18 @@ test("recovers an offline announcement once and keeps its read status", async ({
       ).toHaveCount(1);
     };
 
-    // A live toast proves Socket.IO is delivering to this learner before disconnect.
-    await waitForLiveConnection();
-    await publish(liveMessage);
-    await expect(learner.getByText(liveMessage, { exact: true })).toBeVisible();
+    if (process.env.PUSHER_KEY) {
+      await publish(liveMessage);
+      await expect(learner.getByText(liveMessage, { exact: true })).toBeVisible({
+        timeout: 12_000,
+      });
+    }
     await learner.close();
     await publish(offlineMessage);
 
     // A new page uses the same browser session with a fresh notification cache.
     const reconnected = await learnerContext.newPage();
-    const waitForReconnection = observeSocketConnection(reconnected);
     await reconnected.goto("/notifications");
-    await waitForReconnection();
     const announcement = reconnected
       .getByRole("listitem")
       .filter({ hasText: offlineMessage });

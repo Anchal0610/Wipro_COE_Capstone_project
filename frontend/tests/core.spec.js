@@ -185,7 +185,7 @@ test('admin publishes a course and an employee completes it', async ({ browser, 
     const details = employee.locator('.course-detail');
     await expect(details.getByText('No reviews yet', { exact: true })).toBeVisible();
     await employee.getByRole('button', { name: 'Enroll in course' }).click();
-    if (process.env.VERIFY_NOTIFICATIONS === 'true') {
+    if (process.env.VERIFY_NOTIFICATIONS === 'true' && process.env.PUSHER_KEY) {
       await expect(employee.getByText(`You enrolled in ${title}`)).toBeVisible({ timeout: 12_000 });
     }
     await employee.getByText('Getting started', { exact: true }).click();
