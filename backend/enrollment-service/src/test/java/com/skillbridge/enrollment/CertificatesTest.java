@@ -13,7 +13,7 @@ import static org.mockito.Mockito.mock;
 
 class CertificatesTest {
     @Test
-    void rendersStyledCertificatePdfContainingCredentialDetails() throws Exception {
+    void rendersSkillBridgeLandscapeCertificateContainingCredentialDetails() throws Exception {
         var certificates = new Certificates(
             mock(JdbcClient.class),
             "https://skillbridge.outlawed.live/",
@@ -34,13 +34,16 @@ class CertificatesTest {
 
         try (var document = Loader.loadPDF(pdf)) {
             assertThat(document.getNumberOfPages()).isEqualTo(1);
+            var box = document.getPage(0).getMediaBox();
+            assertThat(box.getWidth()).isGreaterThan(box.getHeight());
             String text = new PDFTextStripper().getText(document);
-            assertThat(text).contains("CERTIFICATE");
-            assertThat(text).contains("AWARDED TO");
+            assertThat(text).contains("SkillBridge");
+            assertThat(text).contains("CERTIFICATE OF COMPLETION");
             assertThat(text).contains("Anchal Gupta");
             assertThat(text).contains("Corporate Communication Skills & Executive Storytelling");
             assertThat(text).contains("Kabir Sharma");
             assertThat(text).contains("December 08, 2026");
+            assertThat(text).contains("SkillBridge Learning Administration");
             assertThat(text).contains(id.toString());
             assertThat(text).contains("https://skillbridge.outlawed.live/verify/" + id);
         }
