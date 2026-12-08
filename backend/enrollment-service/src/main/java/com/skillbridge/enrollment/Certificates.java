@@ -42,13 +42,16 @@ class Certificates {
     // SkillBridge brand palette
     private static final float[] BG_SAGE = {245, 247, 244};
     private static final float[] WHITE = {255, 255, 255};
+    private static final float[] WATERMARK = {244, 248, 245};
     private static final float[] EMERALD = {9, 91, 71};
+    private static final float[] EMERALD_DEEP = {6, 68, 53};
     private static final float[] MINT_SURFACE = {216, 238, 226};
     private static final float[] PILL_BG = {237, 244, 238};
     private static final float[] BORDER_SAGE = {175, 197, 184};
     private static final float[] INK_DARK = {23, 43, 53};
     private static final float[] INK_MUTED = {75, 98, 93};
     private static final float[] GOLD = {197, 139, 42};
+    private static final float[] GOLD_SOFT = {228, 194, 122};
 
     private final JdbcClient db;
     private final String publicUrl;
@@ -133,7 +136,8 @@ class Certificates {
     byte[] render(Certificate item) throws IOException {
         var regular = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
         var bold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
-        var oblique = new PDType1Font(Standard14Fonts.FontName.HELVETICA_OBLIQUE);
+        var serifBold = new PDType1Font(Standard14Fonts.FontName.TIMES_BOLD);
+        var serifItalic = new PDType1Font(Standard14Fonts.FontName.TIMES_ITALIC);
         var landscape = new PDRectangle(PDRectangle.A4.getHeight(), PDRectangle.A4.getWidth());
 
         try (var document = new PDDocument(); var output = new ByteArrayOutputStream()) {
@@ -144,10 +148,10 @@ class Certificates {
             float centerX = width / 2f;
 
             try (var canvas = new PDPageContentStream(document, page)) {
-                drawBackdropAndFrame(canvas, width, height);
+                drawBackdropAndFrame(canvas, width, height, centerX);
                 drawBrandHeader(canvas, bold, width);
 
-                // Certificate heading flanked by gold rules
+                // Certificate heading flanked by gold lines
                 drawCenteredTracked(canvas, bold, "CERTIFICATE OF COMPLETION", 13f, centerX, 444f, 3.0f, EMERALD);
                 setStroke(canvas, GOLD, 1.1f);
                 canvas.moveTo(148f, 448.5f);
@@ -156,36 +160,36 @@ class Certificates {
                 canvas.lineTo(width - 148f, 448.5f);
                 canvas.stroke();
 
-                drawCentered(canvas, oblique, "This certifies that", 11.5f, centerX, 412f, INK_MUTED);
+                drawCentered(canvas, serifItalic, "This certifies that", 13f, centerX, 411f, INK_MUTED);
 
-                // Recipient name with emerald & gold divider
+                // Recipient name in classic serif with emerald & gold divider
                 String recipient = safeText(item.employeeName(), "SkillBridge Learner");
-                float nameSize = fitFontSize(bold, recipient, 30f, 18f, 620f);
-                drawCentered(canvas, bold, recipient, nameSize, centerX, 362f, INK_DARK);
+                float nameSize = fitFontSize(serifBold, recipient, 34f, 20f, 620f);
+                drawCentered(canvas, serifBold, recipient, nameSize, centerX, 360f, INK_DARK);
 
                 setStroke(canvas, EMERALD, 1.3f);
-                canvas.moveTo(205f, 342f);
-                canvas.lineTo(centerX - 14f, 342f);
-                canvas.moveTo(centerX + 14f, 342f);
-                canvas.lineTo(width - 205f, 342f);
+                canvas.moveTo(205f, 340f);
+                canvas.lineTo(centerX - 16f, 340f);
+                canvas.moveTo(centerX + 16f, 340f);
+                canvas.lineTo(width - 205f, 340f);
                 canvas.stroke();
-                drawDiamond(canvas, centerX, 342f, 4.5f, GOLD);
+                drawDiamond(canvas, centerX, 340f, 5f, GOLD);
 
                 // Course completion details
                 drawCentered(canvas, regular,
                     "has successfully completed the curriculum and mastery assessment for",
-                    11.5f, centerX, 314f, INK_MUTED);
+                    11.5f, centerX, 312f, INK_MUTED);
 
                 float afterCourseY = drawCenteredWrapped(canvas, bold,
                     safeText(item.courseTitle(), "SkillBridge Course"),
-                    18.5f, centerX, 282f, 620f, 23f, EMERALD);
+                    19f, centerX, 279f, 620f, 23f, EMERALD);
 
                 String issuedDate = item.issuedAt() != null ? ISSUED_FORMAT.format(item.issuedAt()) : "";
-                String metaLine = "Course Instructor: " + safeText(item.instructorName(), "SkillBridge Faculty")
+                String metaLine = "Instructor: " + safeText(item.instructorName(), "SkillBridge Faculty")
                     + (issuedDate.isBlank() ? "" : "   |   Issued " + issuedDate);
                 drawCentered(canvas, regular, metaLine, 10.5f, centerX, afterCourseY - 8f, INK_MUTED);
 
-                // Footer: Left signature, Center official seal, Right verification details
+                // Footer: Left signature, Center official rosette seal, Right verification details
                 drawSignatureBlock(canvas, bold, regular, 168f);
                 drawOfficialSeal(canvas, bold, centerX, 108f);
                 drawVerificationBlock(canvas, bold, regular, item, issuedDate, width - 68f);
@@ -195,9 +199,8 @@ class Certificates {
         }
     }
 
-    private static void drawBackdropAndFrame(PDPageContentStream canvas, float width, float height)
+    private static void drawBackdropAndFrame(PDPageContentStream canvas, float width, float height, float centerX)
             throws IOException {
-        // Outer sage canvas + inner white diploma sheet
         setFill(canvas, BG_SAGE);
         canvas.addRect(0f, 0f, width, height);
         canvas.fill();
@@ -205,6 +208,9 @@ class Certificates {
         setFill(canvas, WHITE);
         canvas.addRect(26f, 26f, width - 52f, height - 52f);
         canvas.fill();
+
+        // Subtle bridge-arch watermark behind body text
+        drawBridgeEmblem(canvas, centerX, 240f, 155f, WATERMARK, WATERMARK);
 
         // Left architectural emerald spine + gold accent stripe
         setFill(canvas, EMERALD);
@@ -215,12 +221,12 @@ class Certificates {
         canvas.addRect(42f, 26f, 2.5f, height - 52f);
         canvas.fill();
 
-        // Subtle mint header tint strip at top
+        // Soft mint header band
         setFill(canvas, PILL_BG);
         canvas.addRect(44.5f, height - 114f, width - 70.5f, 88f);
         canvas.fill();
 
-        // Outer emerald frame & inner fine border
+        // Outer emerald frame & inner sage border
         setStroke(canvas, EMERALD, 1.8f);
         canvas.addRect(26f, 26f, width - 52f, height - 52f);
         canvas.stroke();
@@ -229,46 +235,46 @@ class Certificates {
         canvas.addRect(52f, 34f, width - 86f, height - 68f);
         canvas.stroke();
 
-        // Corner accent squares
-        drawDiamond(canvas, 52f, 34f, 3.5f, GOLD);
-        drawDiamond(canvas, width - 34f, 34f, 3.5f, GOLD);
-        drawDiamond(canvas, 52f, height - 34f, 3.5f, GOLD);
-        drawDiamond(canvas, width - 34f, height - 34f, 3.5f, GOLD);
+        // Corner accent brackets
+        drawCornerAccent(canvas, 52f, 34f, 1f, 1f);
+        drawCornerAccent(canvas, width - 34f, 34f, -1f, 1f);
+        drawCornerAccent(canvas, 52f, height - 34f, 1f, -1f);
+        drawCornerAccent(canvas, width - 34f, height - 34f, -1f, -1f);
+    }
+
+    private static void drawCornerAccent(PDPageContentStream canvas, float x, float y, float dx, float dy)
+            throws IOException {
+        setStroke(canvas, GOLD, 1.4f);
+        canvas.moveTo(x, y + dy * 14f);
+        canvas.lineTo(x, y);
+        canvas.lineTo(x + dx * 14f, y);
+        canvas.stroke();
+        drawDiamond(canvas, x, y, 3.2f, EMERALD);
     }
 
     private static void drawBrandHeader(PDPageContentStream canvas, PDType1Font bold, float width) throws IOException {
-        // SkillBridge bridge-arch badge (matching app icon + favicon motif)
         float bx = 72f;
         float by = 501f;
-        setFill(canvas, MINT_SURFACE);
-        canvas.addRect(bx, by, 38f, 38f);
-        canvas.fill();
-        setStroke(canvas, BORDER_SAGE, 0.9f);
-        canvas.addRect(bx, by, 38f, 38f);
-        canvas.stroke();
-
+        fillRoundedRect(canvas, bx, by, 38f, 38f, 8f, MINT_SURFACE);
+        strokeRoundedRect(canvas, bx, by, 38f, 38f, 8f, BORDER_SAGE, 0.9f);
         drawBridgeEmblem(canvas, bx + 19f, by + 16f, 12f, EMERALD, GOLD);
 
         drawText(canvas, bold, "SkillBridge", 20f, 121f, 519f, INK_DARK);
         drawTrackedText(canvas, bold, "ENTERPRISE LEARNING & UPSKILLING", 7.5f, 122f, 504f, 1.3f, INK_MUTED);
 
-        // Right verified credential pill
         float pillW = 148f;
         float pillH = 24f;
         float pillX = width - 68f - pillW;
         float pillY = 508f;
-        setFill(canvas, WHITE);
-        canvas.addRect(pillX, pillY, pillW, pillH);
-        canvas.fill();
-        setStroke(canvas, BORDER_SAGE, 1.0f);
-        canvas.addRect(pillX, pillY, pillW, pillH);
-        canvas.stroke();
+        fillRoundedRect(canvas, pillX, pillY, pillW, pillH, 12f, WHITE);
+        strokeRoundedRect(canvas, pillX, pillY, pillW, pillH, 12f, BORDER_SAGE, 1.0f);
         drawCenteredTracked(canvas, bold, "VERIFIED CREDENTIAL", 8f, pillX + pillW / 2f, pillY + 8.5f, 1.1f, EMERALD);
     }
 
     private static void drawBridgeEmblem(PDPageContentStream canvas, float cx, float baseY, float radius,
                                          float[] archColor, float[] dotColor) throws IOException {
-        setStroke(canvas, archColor, 2.4f);
+        float strokeWidth = Math.max(1.8f, radius * 0.18f);
+        setStroke(canvas, archColor, strokeWidth);
         canvas.setLineCapStyle(1);
         canvas.moveTo(cx - radius, baseY);
         canvas.curveTo(cx - radius * 0.55f, baseY + radius * 1.15f,
@@ -276,25 +282,27 @@ class Certificates {
             cx + radius, baseY);
         canvas.stroke();
 
-        setStroke(canvas, archColor, 1.8f);
-        canvas.moveTo(cx - radius * 0.9f, baseY - 4.5f);
-        canvas.lineTo(cx + radius * 0.9f, baseY - 4.5f);
+        setStroke(canvas, archColor, strokeWidth * 0.75f);
+        canvas.moveTo(cx - radius * 0.9f, baseY - strokeWidth * 1.9f);
+        canvas.lineTo(cx + radius * 0.9f, baseY - strokeWidth * 1.9f);
         canvas.stroke();
 
-        fillCircle(canvas, cx, baseY + radius * 1.05f, 2.8f, dotColor);
+        fillCircle(canvas, cx, baseY + radius * 1.05f, Math.max(2.4f, radius * 0.22f), dotColor);
     }
 
     private static void drawSignatureBlock(PDPageContentStream canvas, PDType1Font bold, PDType1Font regular,
                                            float centerX) throws IOException {
-        float baseY = 114f;
-        setStroke(canvas, INK_DARK, 1.35f);
+        float baseY = 112f;
+        setStroke(canvas, INK_DARK, 1.3f);
         canvas.setLineCapStyle(1);
         canvas.setLineJoinStyle(1);
-        canvas.moveTo(centerX - 66f, baseY - 3f);
-        canvas.curveTo(centerX - 52f, baseY + 17f, centerX - 38f, baseY + 18f, centerX - 28f, baseY);
-        canvas.curveTo(centerX - 20f, baseY - 12f, centerX - 8f, baseY + 12f, centerX + 4f, baseY + 3f);
-        canvas.curveTo(centerX + 16f, baseY - 5f, centerX + 26f, baseY + 14f, centerX + 38f, baseY + 2f);
-        canvas.curveTo(centerX + 48f, baseY - 6f, centerX + 58f, baseY + 7f, centerX + 70f, baseY + 1f);
+        // Sweeping initial capital flourish + flowing pen stroke
+        canvas.moveTo(centerX - 66f, baseY + 12f);
+        canvas.curveTo(centerX - 60f, baseY + 26f, centerX - 42f, baseY + 24f, centerX - 50f, baseY - 2f);
+        canvas.curveTo(centerX - 55f, baseY - 12f, centerX - 38f, baseY + 6f, centerX - 28f, baseY + 6f);
+        canvas.curveTo(centerX - 20f, baseY + 6f, centerX - 22f, baseY - 4f, centerX - 12f, baseY + 2f);
+        canvas.curveTo(centerX - 2f, baseY + 8f, centerX + 6f, baseY - 2f, centerX + 18f, baseY + 5f);
+        canvas.curveTo(centerX + 28f, baseY + 10f, centerX + 36f, baseY - 3f, centerX + 66f, baseY + 2f);
         canvas.stroke();
 
         setStroke(canvas, BORDER_SAGE, 1.0f);
@@ -309,33 +317,48 @@ class Certificates {
     private static void drawOfficialSeal(PDPageContentStream canvas, PDType1Font bold, float cx, float cy)
             throws IOException {
         // Dual emerald ribbon tails behind seal
-        setFill(canvas, EMERALD);
-        canvas.moveTo(cx - 16f, cy - 10f);
-        canvas.lineTo(cx - 24f, cy - 52f);
-        canvas.lineTo(cx - 11f, cy - 44f);
-        canvas.lineTo(cx - 2f, cy - 52f);
+        setFill(canvas, EMERALD_DEEP);
+        canvas.moveTo(cx - 17f, cy - 10f);
+        canvas.lineTo(cx - 25f, cy - 54f);
+        canvas.lineTo(cx - 12f, cy - 45f);
+        canvas.lineTo(cx - 2f, cy - 54f);
         canvas.lineTo(cx - 2f, cy - 10f);
         canvas.closePath();
         canvas.fill();
 
+        setFill(canvas, EMERALD);
         canvas.moveTo(cx + 2f, cy - 10f);
-        canvas.lineTo(cx + 2f, cy - 52f);
-        canvas.lineTo(cx + 11f, cy - 44f);
-        canvas.lineTo(cx + 24f, cy - 52f);
-        canvas.lineTo(cx + 16f, cy - 10f);
+        canvas.lineTo(cx + 2f, cy - 54f);
+        canvas.lineTo(cx + 12f, cy - 45f);
+        canvas.lineTo(cx + 25f, cy - 54f);
+        canvas.lineTo(cx + 17f, cy - 10f);
         canvas.closePath();
         canvas.fill();
 
-        // Outer gold ring + white separator + deep emerald medallion
-        fillCircle(canvas, cx, cy, 34f, GOLD);
-        fillCircle(canvas, cx, cy, 30.5f, WHITE);
-        fillCircle(canvas, cx, cy, 28f, EMERALD);
+        // 24-point scalloped gold rosette
+        int points = 24;
+        float outerR = 36f;
+        float innerR = 31.5f;
+        setFill(canvas, GOLD);
+        for (int i = 0; i < points * 2; i++) {
+            double angle = (Math.PI * i) / points;
+            float r = (i % 2 == 0) ? outerR : innerR;
+            float x = cx + (float) (r * Math.cos(angle));
+            float y = cy + (float) (r * Math.sin(angle));
+            if (i == 0) canvas.moveTo(x, y);
+            else canvas.lineTo(x, y);
+        }
+        canvas.closePath();
+        canvas.fill();
 
-        setStroke(canvas, GOLD, 0.9f);
-        strokeCircle(canvas, cx, cy, 24.5f);
+        fillCircle(canvas, cx, cy, 29.5f, WHITE);
+        fillCircle(canvas, cx, cy, 27.5f, EMERALD);
 
-        drawBridgeEmblem(canvas, cx, cy + 2f, 9.5f, WHITE, GOLD);
-        drawCenteredTracked(canvas, bold, "VERIFIED", 6.2f, cx, cy - 14f, 0.8f, MINT_SURFACE);
+        setStroke(canvas, GOLD_SOFT, 0.9f);
+        strokeCircle(canvas, cx, cy, 24f);
+
+        drawBridgeEmblem(canvas, cx, cy + 2f, 9f, WHITE, GOLD_SOFT);
+        drawCenteredTracked(canvas, bold, "VERIFIED", 6f, cx, cy - 14f, 0.8f, MINT_SURFACE);
     }
 
     private static void drawVerificationBlock(PDPageContentStream canvas, PDType1Font bold, PDType1Font regular,
@@ -348,6 +371,35 @@ class Certificates {
         float urlSize = fitFontSize(regular, verifyUrl, 8f, 6.2f, 245f);
         drawRightAligned(canvas, bold, "VERIFY ONLINE", 7.5f, rightX, topY - 30f, INK_MUTED);
         drawRightAligned(canvas, regular, verifyUrl, urlSize, rightX, topY - 42f, EMERALD);
+    }
+
+    private static void fillRoundedRect(PDPageContentStream canvas, float x, float y, float w, float h, float r,
+                                        float[] rgb) throws IOException {
+        setFill(canvas, rgb);
+        traceRoundedRect(canvas, x, y, w, h, r);
+        canvas.fill();
+    }
+
+    private static void strokeRoundedRect(PDPageContentStream canvas, float x, float y, float w, float h, float r,
+                                          float[] rgb, float lineWidth) throws IOException {
+        setStroke(canvas, rgb, lineWidth);
+        traceRoundedRect(canvas, x, y, w, h, r);
+        canvas.stroke();
+    }
+
+    private static void traceRoundedRect(PDPageContentStream canvas, float x, float y, float w, float h, float r)
+            throws IOException {
+        float k = CIRCLE_KAPPA * r;
+        canvas.moveTo(x + r, y);
+        canvas.lineTo(x + w - r, y);
+        canvas.curveTo(x + w - r + k, y, x + w, y + r - k, x + w, y + r);
+        canvas.lineTo(x + w, y + h - r);
+        canvas.curveTo(x + w, y + h - r + k, x + w - r + k, y + h, x + w - r, y + h);
+        canvas.lineTo(x + r, y + h);
+        canvas.curveTo(x + r - k, y + h, x, y + h - r + k, x, y + h - r);
+        canvas.lineTo(x, y + r);
+        canvas.curveTo(x, y + r - k, x + r - k, y, x + r, y);
+        canvas.closePath();
     }
 
     private static void fillCircle(PDPageContentStream canvas, float cx, float cy, float r, float[] rgb)
