@@ -176,15 +176,6 @@ export function AccountForm({ create = false }) {
           : "Sign in with your work email or Google — using the same email always opens the same profile."}
       </p>
 
-      {googleClientId && (
-        <div className="google-auth-box">
-          <div ref={googleButtonRef} className="google-btn-slot" />
-          <div className="auth-divider">
-            <span>or continue with email</span>
-          </div>
-        </div>
-      )}
-
       <form onSubmit={handleSubmit(submit)} noValidate>
         {fields.map(([name, label, type, autocomplete]) => (
           <label key={name}>
@@ -214,6 +205,15 @@ export function AccountForm({ create = false }) {
           {create ? "Create account" : "Sign in"} <ArrowRight size={16} />
         </button>
       </form>
+
+      {googleClientId && (
+        <div className="google-auth-box">
+          <div className="auth-divider">
+            <span>or continue with Google</span>
+          </div>
+          <div ref={googleButtonRef} className="google-btn-slot" />
+        </div>
+      )}
       <p className="auth-note">
         <ShieldCheck size={15} /> Unified identity: Google &amp; email login
         with the same address share one account.

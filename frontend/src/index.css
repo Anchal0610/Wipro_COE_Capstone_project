@@ -731,7 +731,7 @@ textarea {
 }
 
 .google-auth-box {
-  margin-top: 1rem;
+  margin: 0.75rem 0 1rem;
   display: grid;
   gap: 0.85rem;
 }
