@@ -155,7 +155,7 @@ class AuthController {
                 var decoder = NimbusJwtDecoder.withJwkSetUri("https://www.googleapis.com/oauth2/v3/certs").build();
                 var issuerValidator = new org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator<>(
                     new JwtTimestampValidator(),
-                    new JwtClaimValidator<String>("iss", iss -> "https://accounts.google.com".equals(iss) || "accounts.google.com".equals(iss)),
+                    new JwtClaimValidator<Object>("iss", iss -> iss != null && ("https://accounts.google.com".equals(iss.toString()) || "accounts.google.com".equals(iss.toString()))),
                     new JwtClaimValidator<List<String>>("aud", aud -> aud != null && aud.contains(googleClientId))
                 );
                 decoder.setJwtValidator(issuerValidator);
