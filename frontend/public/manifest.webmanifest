@@ -1,0 +1,19 @@
+{
+  "name": "SkillBridge — Enterprise Learning & Upskilling",
+  "short_name": "SkillBridge",
+  "description": "Progressive enterprise learning, verified certificates, and live team upskilling.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f6f5f9",
+  "theme_color": "#6d5296",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

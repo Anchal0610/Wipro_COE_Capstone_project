@@ -1,66 +1,100 @@
-const baseUrlArg = process.argv
-  .slice(2)
-  .find((arg) => arg.startsWith("--url="))
-  ?.slice("--url=".length);
+#!/usr/bin/env node
 
-const base = (
-  baseUrlArg ||
+const argUrl = process.argv
+  .find((item) => item.startsWith("--url="))
+  ?.slice("--url=".length);
+const baseUrl = (
+  argUrl ||
   process.env.SKILLBRIDGE_URL ||
+  process.env.PUBLIC_APP_URL ||
   "http://localhost:5173"
-).replace(/\/+$/, "");
+).replace(/\/$/, "");
 
 const email = process.env.ADMIN_EMAIL || process.env.DEMO_ADMIN_EMAIL || "";
 const password =
   process.env.ADMIN_PASSWORD || process.env.DEMO_ADMIN_PASSWORD || "";
 
-if (!email.trim() || !password) {
+if (!email || !password) {
   console.error(
-    "Missing admin credentials. Set ADMIN_EMAIL and ADMIN_PASSWORD (or DEMO_ADMIN_EMAIL and DEMO_ADMIN_PASSWORD), plus SKILLBRIDGE_URL for production.",
+    "Set ADMIN_EMAIL and ADMIN_PASSWORD (or DEMO_ADMIN_EMAIL / DEMO_ADMIN_PASSWORD) before running seed.",
   );
   process.exit(1);
 }
 
-async function postJson(path, body, token) {
-  const response = await fetch(`${base}${path}`, {
-    method: "POST",
-    signal: AbortSignal.timeout(15_000),
+async function request(path, options = {}) {
+  const response = await fetch(`${baseUrl}${path}`, {
+    ...options,
     headers: {
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      "Content-Type": "application/json",
+      ...(options.headers || {}),
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const raw = await response.text();
-  const payload =
-    raw && response.headers.get("content-type")?.includes("json")
-      ? JSON.parse(raw)
-      : raw;
+  const text = await response.text();
+  let body = null;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    body = text;
+  }
   if (!response.ok) {
-    const detail =
-      typeof payload === "object" && payload !== null
-        ? payload.detail || payload.message || JSON.stringify(payload)
-        : raw;
     throw new Error(
-      `${path} failed (${response.status}): ${detail || response.statusText}`,
+      `${options.method || "GET"} ${path} failed (${response.status}): ${JSON.stringify(body)}`,
     );
   }
-  return payload;
+  return body;
 }
 
-const session = await postJson("/api/auth/login", {
-  email: email.trim(),
-  password,
+const session = await request("/api/auth/login", {
+  method: "POST",
+  headers: { "X-SkillBridge-Session": "1" },
+  body: JSON.stringify({ email, password }),
 });
 
-if (session?.user?.role !== "ADMIN" || !session?.accessToken) {
-  throw new Error("Configured account is not an administrator.");
+if (!session?.token || session?.user?.role !== "ADMIN") {
+  console.error("Provided credentials must belong to an active ADMIN account.");
+  process.exit(1);
 }
 
-const result = await postJson(
-  "/api/courses/seed",
-  undefined,
-  session.accessToken,
-);
-console.log(
-  `Catalog seed completed against ${base}: ${result.coursesCreated} courses created, ${result.coursesUpdated} updated, ${result.categoriesCreated} categories created (${result.totalSeedCourses} total catalog entries).`,
-);
+const authHeaders = { Authorization: `Bearer ${session.token}` };
+
+const usersResult = await request("/api/users/seed", {
+  method: "POST",
+  headers: authHeaders,
+});
+console.log("Users seeded:", {
+  usersCreated: usersResult.usersCreated,
+  totalDemoUsers: usersResult.totalDemoUsers,
+});
+
+const catalogResult = await request("/api/courses/seed", {
+  method: "POST",
+  headers: authHeaders,
+});
+console.log("Catalog seeded:", catalogResult);
+
+const enrollmentTargets = (usersResult.users || []).map((u) => ({
+  id: u.id,
+  name: `${u.firstName} ${u.lastName}`.trim(),
+}));
+
+const enrollmentsResult = await request("/api/enrollments/seed", {
+  method: "POST",
+  headers: authHeaders,
+  body: JSON.stringify({ users: enrollmentTargets }),
+});
+console.log("Enrollments seeded:", enrollmentsResult);
+
+try {
+  const announcement = await request("/api/notifications/announcements", {
+    method: "POST",
+    headers: authHeaders,
+    body: JSON.stringify({
+      title: "Welcome to SkillBridge Learning Hub",
+      message:
+        "15 multi-module courses, hands-on mastery checks, and verified certificates are now live in the catalog.",
+    }),
+  });
+  console.log("Announcement posted:", announcement?.id || "ok");
+} catch (error) {
+  console.warn("Announcement step skipped:", error.message);
+}

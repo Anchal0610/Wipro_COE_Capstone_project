@@ -90,6 +90,92 @@ class EnrollmentController {
             .param("offset", page * 30L).query(Enrollment.class).list();
     }
 
+    record SeedUser(long id, String name) {}
+    record SeedRequest(List<SeedUser> users) {}
+    record SeedEnrollmentsResult(int enrollmentsCreated, int certificatesCreated) {}
+
+    @PostMapping("/api/enrollments/seed")
+    @Transactional
+    SeedEnrollmentsResult seed(@RequestBody(required = false) SeedRequest input, @AuthenticationPrincipal Jwt jwt) {
+        if (!admin(jwt)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        var catalog = courses.publishedCourses(jwt);
+        if (catalog.isEmpty()) return new SeedEnrollmentsResult(0, 0);
+
+        List<SeedUser> targets = (input == null || input.users() == null || input.users().isEmpty())
+            ? List.of(new SeedUser(user(jwt), "SkillBridge Admin"))
+            : input.users();
+
+        int enrollmentsCreated = 0;
+        int certificatesCreated = 0;
+        int limitUsers = Math.min(targets.size(), 6);
+        int poolSize = Math.min(catalog.size(), 8);
+
+        for (int u = 0; u < limitUsers; u++) {
+            SeedUser target = targets.get(u);
+            for (int k = 0; k < Math.min(3, poolSize); k++) {
+                var course = catalog.get((u + k) % poolSize);
+                var existing = db.sql("SELECT " + COLUMNS + " FROM enrollments WHERE user_id=:user AND course_id=:course")
+                    .params(Map.of("user", target.id(), "course", course.id()))
+                    .query(Enrollment.class).optional();
+                if (existing.isPresent()) continue;
+
+                String status = k == 0 ? "COMPLETED" : (k == 1 ? "IN_PROGRESS" : "ENROLLED");
+                int progress = k == 0 ? 100 : (k == 1 ? 50 : 0);
+
+                var created = db.sql("""
+                    INSERT INTO enrollments(user_id, course_id, status, progress, enrolled_at, started_at, completed_at)
+                    VALUES (:user, :course, :status, :progress, now() - interval '5 days',
+                        CASE WHEN :progress > 0 THEN now() - interval '4 days' ELSE NULL END,
+                        CASE WHEN :status = 'COMPLETED' THEN now() - interval '1 day' ELSE NULL END)
+                    RETURNING
+                    """ + COLUMNS)
+                    .params(Map.of("user", target.id(), "course", course.id(), "status", status, "progress", progress))
+                    .query(Enrollment.class).single();
+                enrollmentsCreated++;
+
+                if (progress > 0) {
+                    var lessonIds = courses.orderedLessonIds(course.id(), jwt);
+                    int countToMark = k == 0 ? lessonIds.size() : Math.max(1, lessonIds.size() / 2);
+                    for (int i = 0; i < Math.min(countToMark, lessonIds.size()); i++) {
+                        db.sql("""
+                            INSERT INTO lesson_progress(enrollment_id, lesson_id, completed_at)
+                            VALUES (:enrollment, :lesson, now() - interval '2 days')
+                            ON CONFLICT (enrollment_id, lesson_id) DO NOTHING
+                            """)
+                            .params(Map.of("enrollment", created.id(), "lesson", lessonIds.get(i)))
+                            .update();
+                    }
+                }
+
+                if ("COMPLETED".equals(status)) {
+                    boolean hasCert = db.sql("SELECT EXISTS (SELECT 1 FROM certificates WHERE enrollment_id = :id)")
+                        .param("id", created.id()).query(Boolean.class).single();
+                    if (!hasCert) {
+                        String instructor = course.instructorName() != null && !course.instructorName().isBlank()
+                            ? course.instructorName() : "SkillBridge Learning Team";
+                        String employeeName = target.name() != null && !target.name().isBlank()
+                            ? target.name() : "SkillBridge Learner";
+                        db.sql("""
+                            INSERT INTO certificates(id, enrollment_id, user_id, employee_name, course_title, instructor_name, issued_at)
+                            VALUES (:id, :enrollment, :user, :employee, :courseTitle, :instructor, now() - interval '1 day')
+                            """)
+                            .params(Map.of(
+                                "id", java.util.UUID.randomUUID(),
+                                "enrollment", created.id(),
+                                "user", target.id(),
+                                "employee", employeeName,
+                                "courseTitle", course.title(),
+                                "instructor", instructor
+                            ))
+                            .update();
+                        certificatesCreated++;
+                    }
+                }
+            }
+        }
+        return new SeedEnrollmentsResult(enrollmentsCreated, certificatesCreated);
+    }
+
     record Counts(long enrolled, long inProgress, long completed, long cancelled) {}
 
     @GetMapping("/api/enrollments/summary")

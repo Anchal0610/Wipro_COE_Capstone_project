@@ -228,6 +228,61 @@ class AuthController {
         return accounts.findAll(PageRequest.of(page, 30)).map(Account::profile);
     }
 
+    record SeedUserSpec(String email, String firstName, String lastName, String role,
+                        String department, String designation, String bio) {}
+    record SeedUsersResult(int usersCreated, int totalDemoUsers, List<Account.Profile> users) {}
+
+    private static final List<SeedUserSpec> DEMO_USERS = List.of(
+        new SeedUserSpec("priya.nair@skillbridge.demo", "Priya", "Nair", "EMPLOYEE",
+            "Platform Engineering", "Senior Backend Engineer",
+            "Building resilient Java & Spring Boot microservices for enterprise scale."),
+        new SeedUserSpec("arjun.mehta@skillbridge.demo", "Arjun", "Mehta", "EMPLOYEE",
+            "Cloud & DevOps", "Site Reliability Engineer",
+            "Focused on Kubernetes, Docker optimization, and zero-downtime CI/CD pipelines."),
+        new SeedUserSpec("sneha.kapoor@skillbridge.demo", "Sneha", "Kapoor", "EMPLOYEE",
+            "Product Design & UI", "Staff Frontend Engineer",
+            "Designing accessible React 19 interfaces and modern CSS design systems."),
+        new SeedUserSpec("rohan.verma@skillbridge.demo", "Rohan", "Verma", "EMPLOYEE",
+            "Security & Compliance", "Application Security Specialist",
+            "Securing APIs, JWT auth flows, and cloud-native workloads."),
+        new SeedUserSpec("ananya.iyer@skillbridge.demo", "Ananya", "Iyer", "EMPLOYEE",
+            "Data Engineering", "Lead Database Architect",
+            "PostgreSQL performance tuning, query planning, and distributed caching."),
+        new SeedUserSpec("kabir.sharma@skillbridge.demo", "Kabir", "Sharma", "EMPLOYEE",
+            "Delivery Excellence", "Engineering Manager",
+            "Coaching agile teams on technical leadership and crisp stakeholder communication."),
+        new SeedUserSpec("ops.admin@skillbridge.demo", "Meera", "Kulkarni", "ADMIN",
+            "Learning & Development", "L&D Program Director",
+            "Curating SkillBridge enterprise learning paths and certification programs.")
+    );
+
+    @PostMapping("/api/users/seed")
+    @Transactional
+    SeedUsersResult seedUsers() {
+        int created = 0;
+        var profiles = new java.util.ArrayList<Account.Profile>();
+        String defaultHash = passwords.encode("SkillBridge@Demo2026");
+        for (var spec : DEMO_USERS) {
+            var existing = accounts.findByEmailIgnoreCase(spec.email());
+            if (existing.isPresent()) {
+                profiles.add(existing.get().profile());
+                continue;
+            }
+            var account = new Account();
+            account.email = spec.email();
+            setNames(account, spec.firstName(), spec.lastName());
+            account.passwordHash = defaultHash;
+            account.role = spec.role();
+            account.active = true;
+            account.department = spec.department();
+            account.designation = spec.designation();
+            account.bio = spec.bio();
+            profiles.add(accounts.save(account).profile());
+            created++;
+        }
+        return new SeedUsersResult(created, DEMO_USERS.size(), profiles);
+    }
+
     @GetMapping("/api/users/{id}")
     Account.Profile user(@PathVariable long id) {
         return find(id).profile();

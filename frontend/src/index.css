@@ -1191,6 +1191,61 @@ progress {
   }
 }
 
+.mobile-bottom-nav {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 45;
+  }
+  .nav {
+    padding: 0.65rem 0.9rem;
+    gap: 0.5rem;
+  }
+  .nav > nav,
+  .online-pill {
+    display: none;
+  }
+  .app-layout {
+    padding: 0.9rem 0.9rem calc(5.25rem + env(safe-area-inset-bottom));
+  }
+  .mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 48;
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    padding: 0.45rem 0.35rem calc(0.45rem + env(safe-area-inset-bottom));
+    background: var(--surface-nav);
+    backdrop-filter: blur(16px);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.08);
+  }
+  .mobile-bottom-link {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.3rem 0.6rem;
+    border-radius: 0.65rem;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-decoration: none;
+    min-width: 54px;
+  }
+  .mobile-bottom-link.active {
+    color: var(--accent-ink);
+    background: var(--accent-soft);
+  }
+}
+
 @media (max-width: 680px) {
   .hero,
   .course-detail-header,
@@ -1202,9 +1257,5 @@ progress {
   }
   .editor-form {
     grid-template-columns: 1fr;
-  }
-  .nav nav {
-    order: 3;
-    width: 100%;
   }
 }

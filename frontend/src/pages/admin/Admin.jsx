@@ -116,22 +116,70 @@ function ManageCourses() {
           `Seeded ${data.coursesCreated} courses and ${data.categoriesCreated} categories.`,
         );
       } else if (data.coursesUpdated > 0) {
-        toast.success(`Updated thumbnails on ${data.coursesUpdated} courses.`);
+        toast.success(
+          `Enriched ${data.coursesUpdated} courses (${data.modulesCreated || 0} modules, ${data.assessmentsCreated || 0} quizzes).`,
+        );
       } else {
         toast.success(
-          `All ${data.totalSeedCourses} catalog courses already exist.`,
+          `Catalog ready: ${data.totalSeedCourses} courses, ${data.modulesCreated || 0} modules, ${data.assessmentsCreated || 0} quizzes added.`,
         );
       }
+    },
+    onError: (error) => toast.error(message(error)),
+  });
+  const seedFull = useMutation({
+    mutationFn: async () => {
+      const { data: usersData } = await api.post("/users/seed");
+      const { data: coursesData } = await api.post("/courses/seed");
+      const targets = (usersData?.users || []).map((item) => ({
+        id: item.id,
+        name: `${item.firstName} ${item.lastName}`.trim(),
+      }));
+      const { data: enrollmentsData } = await api.post("/enrollments/seed", {
+        users: targets,
+      });
+      try {
+        await api.post("/notifications/announcements", {
+          title: "SkillBridge Demo Workspace Ready",
+          message:
+            "Multi-module courses, learner progress, reviews, and certificates have been seeded for your team.",
+        });
+      } catch {
+        // Non-blocking if realtime service is temporarily unavailable
+      }
+      return { usersData, coursesData, enrollmentsData };
+    },
+    onSuccess: async ({ usersData, coursesData, enrollmentsData }) => {
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ["manage-courses"] }),
+        cache.invalidateQueries({ queryKey: ["catalog"] }),
+        cache.invalidateQueries({ queryKey: ["categories"] }),
+        cache.invalidateQueries({ queryKey: ["users"] }),
+        cache.invalidateQueries({ queryKey: ["enrollments"] }),
+        cache.invalidateQueries({ queryKey: ["summary"] }),
+      ]);
+      toast.success(
+        `Full demo seeded: ${usersData.usersCreated} users, ${coursesData.coursesCreated} courses, ${coursesData.modulesCreated || 0} modules, ${enrollmentsData.enrollmentsCreated} enrollments, ${enrollmentsData.certificatesCreated} certificates.`,
+      );
     },
     onError: (error) => toast.error(message(error)),
   });
   function runSeed() {
     if (
       window.confirm(
-        "Seed the default SkillBridge course catalog? Existing courses will not be modified.",
+        "Seed the default SkillBridge course catalog? Existing courses will be enriched with modules, quizzes, and reviews.",
       )
     ) {
       seed.mutate();
+    }
+  }
+  function runFullSeed() {
+    if (
+      window.confirm(
+        "Seed full production demo data (demo employees & admin, 15 multi-module courses, quizzes, reviews, enrollments, certificates, and an announcement)?",
+      )
+    ) {
+      seedFull.mutate();
     }
   }
   return (
@@ -158,11 +206,20 @@ function ManageCourses() {
           <button
             type="button"
             className="button"
-            disabled={seed.isPending}
+            disabled={seed.isPending || seedFull.isPending}
             onClick={runSeed}
           >
             <Sparkles size={15} />{" "}
             {seed.isPending ? "Seeding…" : "Seed catalog"}
+          </button>
+          <button
+            type="button"
+            className="button"
+            disabled={seed.isPending || seedFull.isPending}
+            onClick={runFullSeed}
+          >
+            <Sparkles size={15} />{" "}
+            {seedFull.isPending ? "Seeding demo…" : "Seed full demo"}
           </button>
           <Link className="button primary" to="courses/new">
             <Plus size={15} /> New course

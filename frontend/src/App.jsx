@@ -502,6 +502,51 @@ function Protected({ role, children }) {
   return children;
 }
 
+function MobileBottomNav() {
+  const { user } = useSession();
+  const isAdmin = user?.role === "ADMIN";
+  return (
+    <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
+      <NavLink className="mobile-bottom-link" to="/" end>
+        <Home size={19} />
+        <span>Home</span>
+      </NavLink>
+      <NavLink className="mobile-bottom-link" to="/courses">
+        <BookOpen size={19} />
+        <span>Catalog</span>
+      </NavLink>
+      {user ? (
+        <>
+          <NavLink
+            className="mobile-bottom-link"
+            to={isAdmin ? "/admin" : "/employee"}
+          >
+            {isAdmin ? (
+              <LayoutDashboard size={19} />
+            ) : (
+              <GraduationCap size={19} />
+            )}
+            <span>{isAdmin ? "Admin" : "Learning"}</span>
+          </NavLink>
+          <NavLink className="mobile-bottom-link" to="/notifications">
+            <Bell size={19} />
+            <span>Alerts</span>
+          </NavLink>
+          <NavLink className="mobile-bottom-link" to="/profile">
+            <User size={19} />
+            <span>Profile</span>
+          </NavLink>
+        </>
+      ) : (
+        <NavLink className="mobile-bottom-link" to="/login">
+          <User size={19} />
+          <span>Sign in</span>
+        </NavLink>
+      )}
+    </nav>
+  );
+}
+
 export default function App() {
   const { user } = useSession();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -611,6 +656,7 @@ export default function App() {
           </Suspense>
         </main>
       </div>
+      <MobileBottomNav />
     </BrowserRouter>
   );
 }
