@@ -39,9 +39,12 @@ class AuthController {
     private final ProfileImages images;
     private final SecureRandom random = new SecureRandom();
     private final String missingAccountHash;
+    private final String googleClientId;
+    private volatile JwtDecoder googleDecoder;
 
     AuthController(Accounts accounts, AuthAudit audit, BCryptPasswordEncoder passwords, JdbcClient db, JwtEncoder encoder,
-                   RSAKey key, ProfileImages images, @Value("${AUTH_SECURE_COOKIE:false}") boolean secureCookie) {
+                   RSAKey key, ProfileImages images, @Value("${AUTH_SECURE_COOKIE:false}") boolean secureCookie,
+                   @Value("${GOOGLE_CLIENT_ID:}") String googleClientId) {
         this.accounts = accounts;
         this.audit = audit;
         this.passwords = passwords;
@@ -50,12 +53,14 @@ class AuthController {
         this.key = key;
         this.secureCookie = secureCookie;
         this.images = images;
+        this.googleClientId = googleClientId == null ? "" : googleClientId.strip();
         missingAccountHash = passwords.encode(java.util.UUID.randomUUID().toString());
     }
 
     record Registration(@NotBlank @Size(max = 60) String firstName, @NotBlank @Size(max = 60) String lastName,
                         @NotBlank @Email @Size(max = 255) String email, @NotBlank @Size(min = 10, max = 72) String password) {}
     record Credentials(@NotBlank @Email @Size(max = 255) String email, @NotBlank @Size(max = 72) String password) {}
+    record GoogleCredentials(@NotBlank @Size(max = 4096) String credential) {}
     record Names(@NotBlank @Size(max = 60) String firstName, @NotBlank @Size(max = 60) String lastName,
                  @Size(max = 100) String department, @Size(max = 100) String designation, @Size(max = 1000) String bio) {}
     record PasswordChange(@NotBlank @Size(max = 72) String currentPassword,
@@ -97,6 +102,67 @@ class AuthController {
         }
         audit.record(account.id, "LOGIN_SUCCEEDED");
         return session(account);
+    }
+
+    @GetMapping("/api/auth/google/config")
+    java.util.Map<String, Object> googleConfig() {
+        return java.util.Map.of("enabled", !googleClientId.isBlank(), "clientId", googleClientId);
+    }
+
+    @PostMapping("/api/auth/google")
+    @Transactional
+    ResponseEntity<Session> googleLogin(@Valid @RequestBody GoogleCredentials input) {
+        if (googleClientId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Google sign-in is not configured");
+        }
+        Jwt idToken;
+        try {
+            idToken = googleJwtDecoder().decode(input.credential());
+        } catch (JwtException invalid) {
+            throw unauthorized();
+        }
+        Boolean verified = idToken.getClaim("email_verified");
+        String rawEmail = idToken.getClaimAsString("email");
+        if (!Boolean.TRUE.equals(verified) || rawEmail == null || rawEmail.isBlank()) {
+            throw unauthorized();
+        }
+        String email = rawEmail.strip().toLowerCase(Locale.ROOT);
+        audit.countAttempt(hash(email));
+        var account = accounts.findByEmailIgnoreCase(email).orElseGet(() -> {
+            var created = new Account();
+            created.email = email;
+            String first = idToken.getClaimAsString("given_name");
+            String last = idToken.getClaimAsString("family_name");
+            setNames(created, first == null || first.isBlank() ? "SkillBridge" : first.substring(0, Math.min(first.length(), 60)),
+                last == null || last.isBlank() ? "Learner" : last.substring(0, Math.min(last.length(), 60)));
+            created.passwordHash = passwords.encode(java.util.UUID.randomUUID().toString());
+            created.role = "EMPLOYEE";
+            created.active = true;
+            return accounts.saveAndFlush(created);
+        });
+        if (!account.active) {
+            audit.record(account.id, "LOGIN_FAILED");
+            throw unauthorized();
+        }
+        audit.record(account.id, "LOGIN_SUCCEEDED");
+        return session(account);
+    }
+
+    private JwtDecoder googleJwtDecoder() {
+        if (googleDecoder != null) return googleDecoder;
+        synchronized (this) {
+            if (googleDecoder == null) {
+                var decoder = NimbusJwtDecoder.withJwkSetUri("https://www.googleapis.com/oauth2/v3/certs").build();
+                var issuerValidator = new org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator<>(
+                    new JwtTimestampValidator(),
+                    new JwtClaimValidator<String>("iss", iss -> "https://accounts.google.com".equals(iss) || "accounts.google.com".equals(iss)),
+                    new JwtClaimValidator<List<String>>("aud", aud -> aud != null && aud.contains(googleClientId))
+                );
+                decoder.setJwtValidator(issuerValidator);
+                googleDecoder = decoder;
+            }
+        }
+        return googleDecoder;
     }
 
     @PostMapping(value = "/api/auth/refresh", headers = "X-SkillBridge-Session=1")

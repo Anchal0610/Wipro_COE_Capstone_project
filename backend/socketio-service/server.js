@@ -125,11 +125,26 @@ app.post(
     if (!pusherConfigured) return response.sendStatus(503);
     const socketId = request.body?.socket_id;
     const channelName = request.body?.channel_name;
-    if (
-      typeof socketId !== "string" ||
-      !/^\d+\.\d+$/.test(socketId) ||
-      channelName !== userChannel(request.user.sub)
-    ) {
+    if (typeof socketId !== "string" || !/^\d+\.\d+$/.test(socketId)) {
+      return response.sendStatus(403);
+    }
+    if (channelName === "presence-online-users") {
+      const channelData = JSON.stringify({
+        user_id: String(request.user.sub),
+        user_info: {
+          name: request.user.name || "Learner",
+          role: request.user.role || "EMPLOYEE",
+        },
+      });
+      const signature = createHmac("sha256", pusherSecret)
+        .update(`${socketId}:${channelName}:${channelData}`)
+        .digest("hex");
+      return response.json({
+        auth: `${pusherKey}:${signature}`,
+        channel_data: channelData,
+      });
+    }
+    if (channelName !== userChannel(request.user.sub)) {
       return response.sendStatus(403);
     }
     const signature = createHmac("sha256", pusherSecret)

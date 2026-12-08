@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ShieldCheck } from "lucide-react";
 import { useSession } from "../../context/Session";
 import { api, message } from "../../services/api";
 
@@ -35,13 +35,91 @@ function resolveRedirect(from, role) {
 }
 
 export function AccountForm({ create = false }) {
-  const { signIn, user } = useSession();
+  const { signIn, signInWithGoogle, user } = useSession();
   const navigate = useNavigate();
   const location = useLocation();
   const [error, setError] = useState("");
+  const [googleClientId, setGoogleClientId] = useState("");
+  const googleButtonRef = useRef(null);
   const { register, handleSubmit, formState } = useForm({
     resolver: zodResolver(create ? registration : credentials),
   });
+
+  useEffect(() => {
+    let active = true;
+    api
+      .get("/auth/google/config")
+      .then(({ data }) => {
+        if (active && data?.enabled && data?.clientId) {
+          setGoogleClientId(data.clientId);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!googleClientId || !googleButtonRef.current) return undefined;
+    let active = true;
+    const renderButton = () => {
+      if (!active || !window.google?.accounts?.id || !googleButtonRef.current)
+        return;
+      window.google.accounts.id.initialize({
+        client_id: googleClientId,
+        callback: async (response) => {
+          if (!response?.credential) return;
+          setError("");
+          try {
+            const signedInUser = await signInWithGoogle(response.credential);
+            navigate(resolveRedirect(location.state?.from, signedInUser.role), {
+              replace: true,
+            });
+          } catch (failure) {
+            setError(
+              message(failure, "Google sign-in failed. Please try again."),
+            );
+          }
+        },
+      });
+      googleButtonRef.current.innerHTML = "";
+      window.google.accounts.id.renderButton(googleButtonRef.current, {
+        theme: "outline",
+        size: "large",
+        width: 340,
+        text: create ? "signup_with" : "signin_with",
+      });
+    };
+
+    if (window.google?.accounts?.id) {
+      renderButton();
+      return () => {
+        active = false;
+      };
+    }
+
+    const existing = document.querySelector(
+      'script[src="https://accounts.google.com/gsi/client"]',
+    );
+    if (existing) {
+      existing.addEventListener("load", renderButton);
+      return () => {
+        active = false;
+        existing.removeEventListener("load", renderButton);
+      };
+    }
+
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    script.onload = renderButton;
+    document.head.appendChild(script);
+    return () => {
+      active = false;
+    };
+  }, [googleClientId, create, signInWithGoogle, navigate, location.state]);
 
   if (user) {
     return (
@@ -92,6 +170,21 @@ export function AccountForm({ create = false }) {
     <section className="auth panel">
       <p className="eyebrow">SkillBridge account</p>
       <h1>{create ? "Create your account" : "Welcome back"}</h1>
+      <p className="muted auth-subtitle">
+        {create
+          ? "Start learning, track progress step-by-step, and earn verified certificates."
+          : "Sign in with your work email or Google — using the same email always opens the same profile."}
+      </p>
+
+      {googleClientId && (
+        <div className="google-auth-box">
+          <div ref={googleButtonRef} className="google-btn-slot" />
+          <div className="auth-divider">
+            <span>or continue with email</span>
+          </div>
+        </div>
+      )}
+
       <form onSubmit={handleSubmit(submit)} noValidate>
         {fields.map(([name, label, type, autocomplete]) => (
           <label key={name}>
@@ -114,10 +207,17 @@ export function AccountForm({ create = false }) {
             {error}
           </p>
         )}
-        <button className="button primary" disabled={formState.isSubmitting}>
+        <button
+          className="button primary wide-btn"
+          disabled={formState.isSubmitting}
+        >
           {create ? "Create account" : "Sign in"} <ArrowRight size={16} />
         </button>
       </form>
+      <p className="auth-note">
+        <ShieldCheck size={15} /> Unified identity: Google &amp; email login
+        with the same address share one account.
+      </p>
       <Link to={create ? "/login" : "/register"} state={location.state}>
         {create
           ? "Already have an account? Sign in"

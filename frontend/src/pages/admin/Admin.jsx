@@ -8,6 +8,15 @@ import {
   useParams,
 } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Bell,
+  BookOpen,
+  GraduationCap,
+  Layers3,
+  Plus,
+  Sparkles,
+  Users,
+} from "lucide-react";
 import { toast } from "sonner";
 import { QueryState } from "../../components/common/QueryState";
 import { useSession } from "../../context/Session";
@@ -21,20 +30,32 @@ const EnrollmentChart = lazy(() => import("./EnrollmentChart"));
 
 export function Admin() {
   return (
-    <section>
-      <header className="section-heading">
+    <section className="admin-workspace">
+      <header className="section-heading panel admin-hero">
         <p className="eyebrow">Administration</p>
         <h1>Learning operations</h1>
+        <p className="muted">
+          Manage courses, progressive modules, assessments, learners,
+          categories, and organization-wide announcements.
+        </p>
+        <nav className="tabs admin-tabs" aria-label="Administration">
+          <NavLink to="/admin" end>
+            <BookOpen size={15} /> Courses
+          </NavLink>
+          <NavLink to="/admin/users">
+            <Users size={15} /> Users
+          </NavLink>
+          <NavLink to="/admin/categories">
+            <Layers3 size={15} /> Categories
+          </NavLink>
+          <NavLink to="/admin/enrollments">
+            <GraduationCap size={15} /> Enrollments
+          </NavLink>
+          <NavLink to="/admin/announcements">
+            <Bell size={15} /> Announcements
+          </NavLink>
+        </nav>
       </header>
-      <nav className="tabs" aria-label="Administration">
-        <NavLink to="/admin" end>
-          Courses
-        </NavLink>
-        <NavLink to="/admin/users">Users</NavLink>
-        <NavLink to="/admin/categories">Categories</NavLink>
-        <NavLink to="/admin/enrollments">Enrollments</NavLink>
-        <NavLink to="/admin/announcements">Announcements</NavLink>
-      </nav>
       <Routes>
         <Route index element={<ManageCourses />} />
         <Route path="courses/new" element={<CourseEditor />} />
@@ -140,10 +161,11 @@ function ManageCourses() {
             disabled={seed.isPending}
             onClick={runSeed}
           >
+            <Sparkles size={15} />{" "}
             {seed.isPending ? "Seeding…" : "Seed catalog"}
           </button>
           <Link className="button primary" to="courses/new">
-            New course
+            <Plus size={15} /> New course
           </Link>
         </div>
       </div>

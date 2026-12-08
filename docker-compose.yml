@@ -84,6 +84,7 @@ services:
       JWT_JWKS_URL: http://auth-service:8081/api/auth/jwks
       COURSE_SERVICE_URL: http://course-service:8082
       ENROLLMENT_SERVICE_URL: http://enrollment-service:8083
+      SKILLBRIDGE_DEMO_CATALOG: ${SKILLBRIDGE_DEMO_CATALOG:-true}
     depends_on:
       auth-service:
         condition: service_healthy
@@ -109,6 +110,7 @@ services:
       DEMO_ADMIN_EMAIL: ${DEMO_ADMIN_EMAIL:-}
       DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-}
       AUTH_SECURE_COOKIE: ${AUTH_SECURE_COOKIE:-false}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       DB_URL: jdbc:postgresql://postgres:5432/auth_db
       DB_USER: auth_app
       DB_PASSWORD: local_auth_password
@@ -131,6 +133,7 @@ services:
       JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=75.0 -Xms128m -Xmx512m}
       JWT_JWKS_URL: http://auth-service:8081/api/auth/jwks
       ENROLLMENT_SERVICE_URL: http://enrollment-service:8083
+      SKILLBRIDGE_DEMO_CATALOG: ${SKILLBRIDGE_DEMO_CATALOG:-true}
       DB_URL: jdbc:postgresql://postgres:5432/course_db
       DB_USER: course_app
       DB_PASSWORD: local_course_password

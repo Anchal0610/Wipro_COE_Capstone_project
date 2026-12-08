@@ -20,6 +20,11 @@ export function NotificationsConnection() {
     if (!user) return undefined;
     let active = true;
     let pusher;
+    const emitCount = (count) => {
+      window.dispatchEvent(
+        new CustomEvent("skillbridge:online-count", { detail: count }),
+      );
+    };
     api
       .get("/notifications/pusher/config")
       .then(({ data }) => {
@@ -38,14 +43,49 @@ export function NotificationsConnection() {
           cache.invalidateQueries({ queryKey: ["notifications", user.id] });
           if (item?.message) toast.info(item.message);
         });
+        const presence = pusher.subscribe("presence-online-users");
+        presence.bind("pusher:subscription_succeeded", (members) => {
+          emitCount(members?.count ?? 1);
+        });
+        presence.bind("pusher:member_added", () => {
+          emitCount(presence.members?.count ?? 1);
+        });
+        presence.bind("pusher:member_removed", () => {
+          emitCount(presence.members?.count ?? 1);
+        });
       })
       .catch(() => {});
     return () => {
       active = false;
+      emitCount(null);
       if (pusher) pusher.disconnect();
     };
   }, [user, cache]);
   return null;
+}
+
+export function OnlineUsersBadge() {
+  const { user } = useSession();
+  const [count, setCount] = useState(null);
+  useEffect(() => {
+    const handler = (event) => setCount(event.detail);
+    window.addEventListener("skillbridge:online-count", handler);
+    return () =>
+      window.removeEventListener("skillbridge:online-count", handler);
+  }, []);
+  if (!user) return null;
+  const display = typeof count === "number" && count > 0 ? count : 1;
+  return (
+    <span
+      className="online-pill"
+      title="Students & team members currently online via Pusher"
+    >
+      <span className="pulse-dot" aria-hidden="true" />
+      <span>
+        {display} {display === 1 ? "online" : "online"}
+      </span>
+    </span>
+  );
 }
 
 export function UnreadLink() {

@@ -1,6 +1,14 @@
+import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Circle,
+  Share2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { api, message } from "../../services/api";
 import { QueryState } from "../../components/common/QueryState";
@@ -185,6 +193,7 @@ export function Learning() {
   const { id } = useParams();
   const { user } = useSession();
   const cache = useQueryClient();
+  const [selectedLessonId, setSelectedLessonId] = useState(null);
   const progressKey = ["progress", user?.id, id];
   const enrollmentsKey = ["enrollments", user?.id];
 
@@ -205,6 +214,17 @@ export function Learning() {
     enabled: Boolean(courseId),
     queryFn: () => load(`/courses/${courseId}/modules`),
   });
+
+  const flatLessons = useMemo(() => {
+    const list = [];
+    for (const mod of modules.data || []) {
+      for (const lesson of mod.lessons || []) {
+        list.push({ ...lesson, moduleTitle: mod.title });
+      }
+    }
+    return list;
+  }, [modules.data]);
+
   const complete = useMutation({
     mutationFn: (lesson) =>
       api.post(`/enrollments/${id}/lessons/${lesson}/complete`),
@@ -215,6 +235,25 @@ export function Learning() {
     },
     onError: (error) => toast.error(message(error)),
   });
+
+  async function shareCourse() {
+    if (!courseId) return;
+    const shareUrl = `${window.location.origin}/courses/${courseId}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: course.data?.title || "SkillBridge Course",
+          url: shareUrl,
+        });
+      } else {
+        await navigator.clipboard.writeText(shareUrl);
+        toast.success("Course link copied to clipboard");
+      }
+    } catch {
+      // User cancelled share sheet.
+    }
+  }
+
   return (
     <section>
       <Link className="back" to="/employee">
@@ -224,75 +263,212 @@ export function Learning() {
         query={progress}
         errorTitle="Could not load learning workspace"
       >
-        {(data) => (
-          <>
-            <header className="section-heading">
-              <p className="eyebrow">Course workspace</p>
-              <h1>
-                {course.data?.title ||
-                  (course.isPending ? "Loading course…" : "Learning content")}
-              </h1>
-              <progress
-                max="100"
-                value={data.enrollment.progress}
-                aria-label="Course progress"
-              />
-              <p>{data.enrollment.progress}% complete</p>
-            </header>
-            <QueryState
-              query={modules}
-              errorTitle="Could not load course lessons"
-            >
-              {(items) =>
-                items.length ? (
-                  items.map((module) => (
-                    <article className="panel module" key={module.id}>
-                      <h2>{module.title}</h2>
-                      {module.lessons.map((lesson) => (
-                        <details key={lesson.id}>
-                          <summary>
-                            {lesson.title}{" "}
-                            {data.completedLessons.includes(lesson.id) && (
-                              <Check size={16} aria-label="Completed" />
+        {(data) => {
+          const completedSet = new Set(data.completedLessons);
+          const defaultLesson =
+            flatLessons.find((l) => !completedSet.has(l.id)) || flatLessons[0];
+          const activeIndex = flatLessons.findIndex(
+            (l) => l.id === (selectedLessonId ?? defaultLesson?.id),
+          );
+          const activeLesson =
+            activeIndex >= 0 ? flatLessons[activeIndex] : null;
+          const prevLesson =
+            activeIndex > 0 ? flatLessons[activeIndex - 1] : null;
+          const nextLesson =
+            activeIndex >= 0 && activeIndex < flatLessons.length - 1
+              ? flatLessons[activeIndex + 1]
+              : null;
+
+          return (
+            <>
+              <header className="section-heading panel learning-header">
+                <div className="split">
+                  <div>
+                    <p className="eyebrow">Progressive course workspace</p>
+                    <h1>
+                      {course.data?.title ||
+                        (course.isPending
+                          ? "Loading course…"
+                          : "Learning content")}
+                    </h1>
+                  </div>
+                  <div className="actions">
+                    {courseId && (
+                      <button
+                        type="button"
+                        className="button sm"
+                        onClick={shareCourse}
+                      >
+                        <Share2 size={15} /> Share course
+                      </button>
+                    )}
+                    {courseId && (
+                      <Link className="button sm" to={`/courses/${courseId}`}>
+                        Course details
+                      </Link>
+                    )}
+                  </div>
+                </div>
+                <div className="progress-row">
+                  <progress
+                    max="100"
+                    value={data.enrollment.progress}
+                    aria-label="Course progress"
+                  />
+                  <span className="tag">
+                    {data.enrollment.progress}% complete (
+                    {data.completedLessons.length}/{flatLessons.length || 0}{" "}
+                    steps)
+                  </span>
+                </div>
+              </header>
+
+              <QueryState
+                query={modules}
+                errorTitle="Could not load course lessons"
+              >
+                {(items) =>
+                  items.length ? (
+                    <div className="learning-layout">
+                      <aside
+                        className="panel step-sidebar"
+                        aria-label="Course steps"
+                      >
+                        <h2>Course steps</h2>
+                        {items.map((module, mIdx) => (
+                          <div className="step-module-group" key={module.id}>
+                            <p className="step-module-title">
+                              Module {mIdx + 1}: {module.title}
+                            </p>
+                            <div className="step-list">
+                              {module.lessons.map((lesson) => {
+                                const done = completedSet.has(lesson.id);
+                                const isCurrent =
+                                  activeLesson?.id === lesson.id;
+                                return (
+                                  <button
+                                    key={lesson.id}
+                                    type="button"
+                                    className={
+                                      isCurrent
+                                        ? "step-item active"
+                                        : "step-item"
+                                    }
+                                    onClick={() =>
+                                      setSelectedLessonId(lesson.id)
+                                    }
+                                  >
+                                    {done ? (
+                                      <CheckCircle2
+                                        size={16}
+                                        className="step-done-icon"
+                                        aria-label="Completed"
+                                      />
+                                    ) : (
+                                      <Circle size={16} aria-hidden="true" />
+                                    )}
+                                    <span>{lesson.title}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </aside>
+
+                      {activeLesson && (
+                        <article className="panel step-stage">
+                          <div className="split">
+                            <p className="eyebrow">
+                              Step {activeIndex + 1} of {flatLessons.length} ·{" "}
+                              {activeLesson.moduleTitle}
+                            </p>
+                            {completedSet.has(activeLesson.id) && (
+                              <span className="tag">
+                                <Check size={13} /> Completed
+                              </span>
                             )}
-                          </summary>
-                          <p className="lesson-text">{lesson.content}</p>
-                          <button
-                            type="button"
-                            className="button"
-                            onClick={() => complete.mutate(lesson.id)}
-                            disabled={
-                              complete.isPending ||
-                              data.completedLessons.includes(lesson.id)
-                            }
-                          >
-                            {data.completedLessons.includes(lesson.id)
-                              ? "Completed"
-                              : "Mark complete"}
-                          </button>
-                        </details>
-                      ))}
-                    </article>
-                  ))
-                ) : (
-                  <p className="panel">
-                    The instructor hasn’t added lessons yet.
-                  </p>
-                )
-              }
-            </QueryState>
-            <Assessment
-              courseId={courseId}
-              enrollmentId={id}
-              ready={data.enrollment.progress === 100}
-            />
-            {data.enrollment.status === "COMPLETED" && (
-              <Link className="button primary" to="/employee/certificates">
-                View certificates
-              </Link>
-            )}
-          </>
-        )}
+                          </div>
+                          <h2>Lesson: {activeLesson.title}</h2>
+                          <p className="lesson-text">{activeLesson.content}</p>
+                          <div className="step-nav">
+                            <div className="actions">
+                              <button
+                                type="button"
+                                className="button"
+                                disabled={!prevLesson}
+                                onClick={() =>
+                                  prevLesson &&
+                                  setSelectedLessonId(prevLesson.id)
+                                }
+                              >
+                                <ArrowLeft size={15} /> Previous
+                              </button>
+                              <button
+                                type="button"
+                                className="button primary"
+                                onClick={() =>
+                                  complete.mutate(activeLesson.id, {
+                                    onSuccess: () => {
+                                      if (nextLesson)
+                                        setSelectedLessonId(nextLesson.id);
+                                    },
+                                  })
+                                }
+                                disabled={
+                                  complete.isPending ||
+                                  completedSet.has(activeLesson.id)
+                                }
+                              >
+                                {completedSet.has(activeLesson.id)
+                                  ? "Completed"
+                                  : "Mark complete"}
+                              </button>
+                            </div>
+                            <button
+                              type="button"
+                              className="button"
+                              disabled={!nextLesson}
+                              onClick={() =>
+                                nextLesson && setSelectedLessonId(nextLesson.id)
+                              }
+                            >
+                              Next <ArrowRight size={15} />
+                            </button>
+                          </div>
+                        </article>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="panel">
+                      The instructor hasn’t added lessons yet.
+                    </p>
+                  )
+                }
+              </QueryState>
+
+              <Assessment
+                courseId={courseId}
+                enrollmentId={id}
+                ready={data.enrollment.progress === 100}
+              />
+              {data.enrollment.status === "COMPLETED" && (
+                <div className="panel split">
+                  <div>
+                    <h3>Course completed!</h3>
+                    <p className="muted">
+                      Your verified PDF certificate is ready to download and
+                      share.
+                    </p>
+                  </div>
+                  <Link className="button primary" to="/employee/certificates">
+                    View certificates
+                  </Link>
+                </div>
+              )}
+            </>
+          );
+        }}
       </QueryState>
     </section>
   );

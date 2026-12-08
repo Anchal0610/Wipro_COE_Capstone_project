@@ -7,7 +7,15 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Clock3, RotateCcw, Search } from "lucide-react";
+import {
+  ArrowUpRight,
+  Clock3,
+  Heart,
+  RotateCcw,
+  Search,
+  Share2,
+  ThumbsUp,
+} from "lucide-react";
 import { toast } from "sonner";
 import { api, message } from "../services/api";
 import { QueryState } from "../components/common/QueryState";
@@ -393,6 +401,31 @@ export function CourseDetail() {
       ),
   });
 
+  const engagementKey = ["course-engagement", id, user?.id];
+  const engagement = useQuery({
+    queryKey: engagementKey,
+    queryFn: () => load(`/courses/${id}/engagement`),
+  });
+  const toggleLike = useMutation({
+    mutationFn: () => api.post(`/courses/${id}/like`),
+    onSuccess: ({ data }) => cache.setQueryData(engagementKey, data),
+    onError: (error) => toast.error(message(error, "Sign in to like courses.")),
+  });
+
+  async function shareCourse(title) {
+    const shareUrl = `${window.location.origin}/courses/${id}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title, url: shareUrl });
+      } else {
+        await navigator.clipboard.writeText(shareUrl);
+        toast.success("Course link copied to clipboard");
+      }
+    } catch {
+      // User cancelled share sheet.
+    }
+  }
+
   const actionLabel =
     enrollment?.status === "COMPLETED"
       ? "Review course"
@@ -445,17 +478,22 @@ export function CourseDetail() {
                       </span>
                     </p>
                   )}
-                  {!user ? (
-                    <Link
-                      className="button primary"
-                      to="/login"
-                      state={{ from: `${location.pathname}${location.search}` }}
-                    >
-                      Sign in to enroll
-                    </Link>
-                  ) : (
-                    user.role === "EMPLOYEE" &&
-                    (enrollment ? (
+                  <div className="actions course-detail-actions">
+                    {!user ? (
+                      <Link
+                        className="button primary"
+                        to="/login"
+                        state={{
+                          from: `${location.pathname}${location.search}`,
+                        }}
+                      >
+                        Sign in to enroll
+                      </Link>
+                    ) : user.role === "ADMIN" ? (
+                      <span className="tag">
+                        Admin preview — switch to an Employee account to enroll
+                      </span>
+                    ) : enrollment ? (
                       <Link
                         className="button primary"
                         to={`/employee/learning/${enrollment.id}`}
@@ -471,8 +509,37 @@ export function CourseDetail() {
                       >
                         Enroll in course
                       </button>
-                    ))
-                  )}
+                    )}
+                    <button
+                      type="button"
+                      className={
+                        engagement.data?.likedByMe ? "button liked" : "button"
+                      }
+                      disabled={toggleLike.isPending}
+                      onClick={() => {
+                        if (!user) {
+                          toast.info("Sign in to like this course");
+                          return;
+                        }
+                        toggleLike.mutate();
+                      }}
+                    >
+                      <Heart
+                        size={15}
+                        fill={
+                          engagement.data?.likedByMe ? "currentColor" : "none"
+                        }
+                      />{" "}
+                      Like ({engagement.data?.likesCount ?? 0})
+                    </button>
+                    <button
+                      type="button"
+                      className="button"
+                      onClick={() => shareCourse(item.title)}
+                    >
+                      <Share2 size={15} /> Share
+                    </button>
+                  </div>
                 </div>
                 <CourseThumbnail
                   src={item.thumbnailUrl}
@@ -485,7 +552,12 @@ export function CourseDetail() {
               <h2>About this course</h2>
               <p>{item.description}</p>
             </section>
-            <Reviews id={id} canReview={Boolean(enrollment)} />
+            <Reviews
+              id={id}
+              canReview={Boolean(enrollment)}
+              courseRating={item.rating}
+              reviewCount={item.reviewCount}
+            />
           </>
         )}
       </QueryState>
@@ -493,10 +565,12 @@ export function CourseDetail() {
   );
 }
 
-function Reviews({ id, canReview }) {
+function Reviews({ id, canReview, courseRating = 0, reviewCount = 0 }) {
+  const { user } = useSession();
   const cache = useQueryClient();
+  const reviewsKey = ["reviews", id, user?.id];
   const reviews = useQuery({
-    queryKey: ["reviews", id],
+    queryKey: reviewsKey,
     queryFn: () => load(`/courses/${id}/reviews`),
   });
   const save = useMutation({
@@ -511,9 +585,55 @@ function Reviews({ id, canReview }) {
     },
     onError: (error) => toast.error(message(error)),
   });
+  const toggleHelpful = useMutation({
+    mutationFn: (reviewUserId) =>
+      api.post(`/courses/${id}/reviews/${reviewUserId}/helpful`),
+    onSuccess: () => cache.invalidateQueries({ queryKey: ["reviews", id] }),
+    onError: (error) =>
+      toast.error(message(error, "Sign in to mark reviews as helpful.")),
+  });
+
+  const distribution = useMemo(() => {
+    const counts = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+    for (const r of reviews.data || []) {
+      if (counts[r.rating] !== undefined) counts[r.rating] += 1;
+    }
+    const total = (reviews.data || []).length || 1;
+    return [5, 4, 3, 2, 1].map((stars) => ({
+      stars,
+      count: counts[stars],
+      percent: Math.round((counts[stars] / total) * 100),
+    }));
+  }, [reviews.data]);
+
   return (
     <section className="panel editor">
-      <h2>Course reviews</h2>
+      <h2>Customer &amp; student reviews</h2>
+      {reviewCount > 0 && (
+        <div className="review-summary">
+          <div className="review-score-box">
+            <strong>{courseRating.toFixed(1)}</strong>
+            <span>out of 5</span>
+            <p className="muted">
+              {reviewCount} {reviewCount === 1 ? "rating" : "ratings"}
+            </p>
+          </div>
+          <div className="rating-bars">
+            {distribution.map((row) => (
+              <div className="rating-bar-row" key={row.stars}>
+                <span>{row.stars} star</span>
+                <div className="rating-bar-track" aria-hidden="true">
+                  <div
+                    className="rating-bar-fill"
+                    style={{ width: `${row.percent}%` }}
+                  />
+                </div>
+                <span className="muted">{row.percent}%</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {canReview && (
         <form
           className="editor-form"
@@ -536,9 +656,14 @@ function Reviews({ id, canReview }) {
           </label>
           <label>
             Comment
-            <input name="comment" required maxLength="1000" />
+            <input
+              name="comment"
+              required
+              maxLength="1000"
+              placeholder="Share what you learned or who this course helps"
+            />
           </label>
-          <button className="button" disabled={save.isPending}>
+          <button className="button primary" disabled={save.isPending}>
             Save review
           </button>
         </form>
@@ -546,13 +671,43 @@ function Reviews({ id, canReview }) {
       <QueryState query={reviews} errorTitle="Could not load course reviews">
         {(items) =>
           items.length ? (
-            <ul>
-              {items.map((item, index) => (
-                <li key={index}>
-                  <p>
-                    <strong>{item.displayName}</strong> · {item.rating}/5
-                  </p>
+            <ul className="review-list">
+              {items.map((item) => (
+                <li className="review-card" key={item.userId}>
+                  <div className="split">
+                    <p>
+                      <strong>{item.displayName}</strong> ·{" "}
+                      <span className="review-stars">
+                        {"★".repeat(item.rating)}
+                        {"☆".repeat(5 - item.rating)}
+                      </span>{" "}
+                      ({item.rating}/5)
+                    </p>
+                    {item.updatedAt && (
+                      <span className="muted">
+                        {new Date(item.updatedAt).toLocaleDateString()}
+                      </span>
+                    )}
+                  </div>
                   <p>{item.comment}</p>
+                  <div className="actions">
+                    <button
+                      type="button"
+                      className={
+                        item.helpfulByMe ? "button sm liked" : "button sm"
+                      }
+                      disabled={toggleHelpful.isPending}
+                      onClick={() => {
+                        if (!user) {
+                          toast.info("Sign in to mark reviews as helpful");
+                          return;
+                        }
+                        toggleHelpful.mutate(item.userId);
+                      }}
+                    >
+                      <ThumbsUp size={13} /> Helpful ({item.helpfulCount ?? 0})
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>

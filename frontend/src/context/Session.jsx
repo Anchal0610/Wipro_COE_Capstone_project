@@ -39,6 +39,15 @@ export function SessionProvider({ children }) {
     return data.user;
   }
 
+  async function signInWithGoogle(credential) {
+    const { data } = await api.post("/auth/google", { credential });
+    await cache.cancelQueries();
+    cache.clear();
+    setAccessToken(data.accessToken);
+    setSession({ loading: false, user: data.user });
+    return data.user;
+  }
+
   async function signOut() {
     try {
       await api.post("/auth/logout", null, {
@@ -53,7 +62,9 @@ export function SessionProvider({ children }) {
   }
 
   return (
-    <SessionContext.Provider value={{ ...session, signIn, signOut }}>
+    <SessionContext.Provider
+      value={{ ...session, signIn, signInWithGoogle, signOut }}
+    >
       {children}
     </SessionContext.Provider>
   );
