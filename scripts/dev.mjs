@@ -262,10 +262,20 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 
 function runViteDev() {
   return new Promise((resolve, reject) => {
-    const child = spawn("npm", ["--prefix", "frontend", "run", "dev"], {
-      cwd,
-      stdio: "inherit",
-    });
+    const child =
+      process.platform === "win32"
+        ? spawn(
+            "cmd.exe",
+            ["/d", "/s", "/c", "npm --prefix frontend run dev"],
+            {
+              cwd,
+              stdio: "inherit",
+            },
+          )
+        : spawn("npm", ["--prefix", "frontend", "run", "dev"], {
+            cwd,
+            stdio: "inherit",
+          });
     const stop = () => child.kill();
     cancellation.signal.addEventListener("abort", stop, { once: true });
     if (cancellation.signal.aborted) stop();
