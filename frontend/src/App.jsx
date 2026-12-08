@@ -28,6 +28,7 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
+  User,
   UserCheck,
   Users,
   X,
