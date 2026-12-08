@@ -361,8 +361,8 @@ class Certificates {
         drawCenteredTracked(canvas, bold, "VERIFIED", 6f, cx, cy - 14f, 0.8f, MINT_SURFACE);
     }
 
-    private static void drawVerificationBlock(PDPageContentStream canvas, PDType1Font bold, PDType1Font regular,
-                                              Certificate item, String issuedDate, float rightX) throws IOException {
+    private void drawVerificationBlock(PDPageContentStream canvas, PDType1Font bold, PDType1Font regular,
+                                       Certificate item, String issuedDate, float rightX) throws IOException {
         float topY = issuedDate.isBlank() ? 116f : 124f;
         drawRightAligned(canvas, bold, "CERTIFICATE ID", 7.5f, rightX, topY, INK_MUTED);
         drawRightAligned(canvas, regular, item.id().toString(), 8.5f, rightX, topY - 12f, INK_DARK);
