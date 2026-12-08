@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app
+ENV MAVEN_OPTS="-Xmx384m -XX:+UseSerialGC"
 COPY pom.xml .
 COPY backend/course-service/pom.xml backend/course-service/pom.xml
 RUN --mount=type=cache,target=/root/.m2 \
